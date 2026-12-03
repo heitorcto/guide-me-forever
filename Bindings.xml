@@ -1,0 +1,17 @@
+<Bindings>
+  <Binding name="GUIDEME_TOGGLE" header="GUIDEME" category="ADDONS">
+    GuideMe_Binding("toggle")
+  </Binding>
+  <Binding name="GUIDEME_NEXT" category="ADDONS">
+    GuideMe_Binding("next")
+  </Binding>
+  <Binding name="GUIDEME_BACK" category="ADDONS">
+    GuideMe_Binding("back")
+  </Binding>
+  <Binding name="GUIDEME_CURRENT" category="ADDONS">
+    GuideMe_Binding("current")
+  </Binding>
+  <Binding name="CLICK GuideMeItemButton:LeftButton" category="ADDONS"/>
+  <Binding name="CLICK GuideMeTargetButton:LeftButton" category="ADDONS"/>
+  <Binding name="CLICK GuideMeAuctionBuyButton:LeftButton" category="ADDONS"/>
+</Bindings>
