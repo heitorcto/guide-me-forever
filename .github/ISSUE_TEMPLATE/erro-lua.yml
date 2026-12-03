@@ -1,0 +1,24 @@
+name: Erro de Lua
+description: Apareceu uma caixa de erro do jogo (ou do seu addon de capturar erros) com o guide.me.
+labels: ["erro de lua"]
+body:
+  - type: textarea
+    id: error
+    attributes:
+      label: Texto do erro
+      description: Copie o texto inteiro do erro, com a pilha (as linhas "in function ...").
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: doing
+    attributes:
+      label: O que você estava fazendo
+      description: Falando com um NPC, abrindo o mapa, no vendedor, em combate...
+    validations:
+      required: true
+  - type: input
+    id: line
+    attributes:
+      label: Linha da Ajuda
+      description: Opções > Ajuda > copie a linha com a versão e o passo e cole aqui.

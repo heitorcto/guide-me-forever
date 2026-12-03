@@ -1,0 +1,30 @@
+name: Erro no guia (rota, missão, lugar)
+description: A seta foi para o lugar errado, faltou uma missão, um NPC não estava lá...
+labels: ["guia"]
+body:
+  - type: input
+    id: guide
+    attributes:
+      label: Guia e passo
+      description: O que aparece no topo e no rodapé da janela.
+      placeholder: "Selva do Espinhaço, parte 5, passo 23 de 48"
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: O que aconteceu
+      description: O que a janela ou a seta mostrava, e o que você esperava.
+    validations:
+      required: true
+  - type: input
+    id: line
+    attributes:
+      label: Linha da Ajuda
+      description: Opções > Ajuda > copie a linha com a versão e o passo e cole aqui.
+      placeholder: "guide.me 1.26.2, WoW 1.60.1 (71139), ptBR, Gnome WARLOCK 33, map 1437, ..."
+  - type: textarea
+    id: shot
+    attributes:
+      label: Print
+      description: Arraste um print do jogo para cá, se tiver.
