@@ -61,7 +61,7 @@ end
 local function TipLines(tooltip, verdict)
   local C = ns.COLORS
   tooltip:AddLine(" ")
-  tooltip:AddLine("guide.me", C.accent[1], C.accent[2], C.accent[3])
+  tooltip:AddLine("GuideMe", C.accent[1], C.accent[2], C.accent[3])
   local color = ColorOf(verdict)
   tooltip:AddLine(verdict.text, color[1], color[2], color[3], true)
   local more

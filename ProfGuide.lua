@@ -1076,7 +1076,7 @@ local function OnCrateTooltip(tooltip, link)
   local intake = Camp().intake
   local C = ns.COLORS
   tooltip:AddLine(" ")
-  tooltip:AddLine("guide.me", C.accent[1], C.accent[2], C.accent[3])
+  tooltip:AddLine("GuideMe", C.accent[1], C.accent[2], C.accent[3])
   tooltip:AddLine((kind == "sealed" and L.CRATE_TIP_SEALED or L.CRATE_TIP_EMPTY):format(IntakeName(intake), ns.ZoneName(intake.mapID),
     ns.FavorName()), C.dim[1], C.dim[2], C.dim[3], true)
   tooltip:Show()

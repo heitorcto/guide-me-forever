@@ -1,12 +1,6 @@
--- guide.me: full bags (22/11/2026, the user's call). Three helpers in
+-- guide.me: full bags (22/11/2026, the user's call). Two helpers in
 -- Vendor and bags > Bags, nothing said in the chat:
 --
---  * Make room for the loot (`autoDeleteJunk`, off by default: it deletes): when an item of the
---    loot window doesn't fit, the cheapest grey item in your bags goes and the item is looted.
---    Never a quest item, one a quest of the guide still needs (ns.ItemKeptFor) or a tool. The
---    game deletes only on a key press or click of yours: on the click on the loot window's item
---    (a hook on LootSlot runs inside it) or on your next click in the world or key press. The
---    stop says what went for a while (ns.BagsDeleted).
 --  * Open what opens (`openContainers`): a clam, a satchel, a pouch (the bag's "has loot"), on
 --    your next click in the world or key press, one at a time, out of a fight, with two slots
 --    free for what is inside, and no vendor, bank, mail, trade or auction window open. A box
@@ -17,53 +11,12 @@
 local _, ns = ...
 local Api, L = ns.Api, ns.L
 
-local TOOLS = { [2901] = true, [7005] = true, [5956] = true, [6219] = true, [6256] = true } -- pick, skinning knife, hammer, wrench, pole
 local OPEN_EVERY = 1 -- seconds between two openings
-local DELETED_SHOWN = 20 -- seconds the stop says what went
 
-local lootOpen, pendingDelete = false, false
+local lootOpen = false
 local blocking = {} -- windows open that an opening would get in the way of
 local lastOpen, opening = 0, nil -- (the slot just opened: an error right after it marks the item)
 local noOpen = {} -- items the game wouldn't open this session (a box still locked)
-local deleted -- { link, count, at }
-
--- The cheapest grey item that may go: { bag, slot, link, count, value }, or nil.
-local function CheapestGrey()
-  local best
-  for _, item in ipairs(Api.GetJunkItems()) do
-    if not TOOLS[item.itemID] and not (ns.ItemKeptFor and ns.ItemKeptFor(item.itemID))
-      and not (best and best.value <= item.value) then
-      best = item
-    end
-  end
-  return best
-end
-
--- Deletes the cheapest grey item (from a key press or click of yours). True when one went.
-local function MakeRoom()
-  local item = CheapestGrey()
-  if not item then return false end
-  local link = Api.GetContainerItemLink(item.bag, item.slot)
-  local count = 1
-  for _, s in ipairs(Api.GetBagSlots()) do
-    if s.bag == item.bag and s.slot == item.slot then count = s.count end
-  end
-  if not Api.DeleteBagItem(item.bag, item.slot) then return false end
-  deleted = { link = link, count = count, value = item.value, at = Api.GetTime() }
-  if ns.db then
-    ns.db.bagLog = ns.db.bagLog or {}
-    table.insert(ns.db.bagLog, 1, { what = "deleted", item = item.itemID, count = count, value = item.value, at = time() })
-    while #ns.db.bagLog > 30 do table.remove(ns.db.bagLog) end
-  end
-  if ns.RefreshSoon then ns.RefreshSoon() end
-  return true
-end
-
--- The item just deleted to make room, for the stop ("Apagou X para caber o saque"), or nil.
-function ns.BagsDeleted()
-  if not deleted or Api.GetTime() - deleted.at > DELETED_SHOWN then return nil end
-  return deleted.link, deleted.count
-end
 
 -- What opens in your bags, the first one not tried yet: { bag, slot, itemID }, or nil.
 local function Openable()
@@ -83,12 +36,6 @@ end
 
 -- A key press or a click of yours: what waits for one.
 local function OnInput()
-  if pendingDelete and ns.GetSetting("autoDeleteJunk") then
-    pendingDelete = false
-    if MakeRoom() and lootOpen then
-      for slot = Api.GetNumLootItems(), 1, -1 do Api.LootSlot(slot) end
-    end
-  end
   if MayOpen() then
     local s = Openable()
     if s then
@@ -136,12 +83,6 @@ local CLOSES = { MERCHANT_CLOSED = "merchant", BANKFRAME_CLOSED = "bank", MAIL_C
 
 events:SetScript("OnEvent", function(_, event, ...)
   if event == "PLAYER_LOGIN" then
-    -- The loot window's item clicked: when it didn't fit, room is made in the same click.
-    Api.HookLootSlot(function(slot)
-      if not (ns.GetSetting("autoDeleteJunk") and pendingDelete) then return end
-      pendingDelete = false
-      if MakeRoom() then Api.LootSlot(slot) end
-    end)
     -- Your clicks in the world and your key presses.
     if WorldFrame then WorldFrame:HookScript("OnMouseDown", OnInput) end
     local keys = CreateFrame("Frame")
@@ -151,12 +92,11 @@ events:SetScript("OnEvent", function(_, event, ...)
   elseif event == "LOOT_OPENED" then
     lootOpen = true
   elseif event == "LOOT_CLOSED" then
-    lootOpen, pendingDelete = false, false
+    lootOpen = false
   elseif event == "UI_ERROR_MESSAGE" then
     -- (the message is the second value in the newer client, the first in the older)
     local a, b = ...
     local message = type(b) == "string" and b or a
-    if lootOpen and message == _G.ERR_INV_FULL then pendingDelete = true end
     -- an error right after an opening: the game won't open that item now (a box still locked)
     if opening and Api.GetTime() - lastOpen < 1 then noOpen[opening] = true end
     opening = nil

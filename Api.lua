@@ -2813,18 +2813,6 @@ end
 
 -- Full bags (Bags.lua, 22/11/2026) -----------------------------------------------------------
 
--- Deletes what is in a bag slot (the game asks for a key press or a click of yours: call it
--- from one). True when it went.
-function Api.DeleteBagItem(bag, slot)
-  local pickup = lookup("C_Container.PickupContainerItem") or lookup("PickupContainerItem")
-  local delete, cursor = lookup("DeleteCursorItem"), lookup("GetCursorInfo")
-  if not (pickup and delete and cursor) or cursor() then return false end
-  pickup(bag, slot)
-  if not cursor() then return false end
-  delete()
-  return true
-end
-
 -- Uses (opens) what is in a bag slot: a clam, a satchel (from a key press or a click of yours).
 function Api.OpenBagItem(bag, slot)
   local use = lookup("C_Container.UseContainerItem") or lookup("UseContainerItem")
@@ -2865,22 +2853,6 @@ function Api.GetBagSlots()
     end
   end
   return list
-end
-
--- The loot window: picking an item up from it (LootSlot), and taking all that is left.
-function Api.HookLootSlot(fn)
-  local hook = lookup("hooksecurefunc")
-  if not (hook and lookup("LootSlot")) then return false end
-  hook("LootSlot", fn)
-  return true
-end
-function Api.LootSlot(slot)
-  local f = lookup("LootSlot")
-  if f then f(slot) end
-end
-function Api.GetNumLootItems()
-  local f = lookup("GetNumLootItems")
-  return f and f() or 0
 end
 
 function Api.GetContainerItemLink(bag, slot)

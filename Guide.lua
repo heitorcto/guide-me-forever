@@ -80,7 +80,7 @@ ns.guides = {}
 
 function ns.RegisterGuide(guide)
   assert(GUIDE_FORMATS[guide.format],
-    ("guide.me: guide %s uses format %s, which this version can't read"):format(
+    ("GuideMe: guide %s uses format %s, which this version can't read"):format(
       tostring(guide.id), tostring(guide.format)))
   guide.kind = guide.kind or "zone"
   ns.guides[#ns.guides + 1] = guide
@@ -597,7 +597,7 @@ function ns.GetGuideProgress(guide)
   return done, total
 end
 
--- nil = pick the guide by the zone you are in. A guide picked starts at its first step still to
+-- nil = none yet (ns.SelectGuide takes the zone's once and keeps it). A guide picked starts at its first step still to
 -- do, checked from the top (14/11/2026, the user: picked in the list, the Stranglethorn guide
 -- opened on stop 10, a stop looked at before with ‹ ›; "quando eu selecionar um guia, ele tem que
 -- ir do primeiro item... só para no passo que eu não fiz").
@@ -809,6 +809,11 @@ end
 
 -- Returns the step's status and, when it is not pending, why.
 local function StepStatus(guide, step, ctx, index)
+  -- Skipped or marked done by hand, this step alone (the step's menu, a right click on its line:
+  -- charDB.stepMarks, ns.SetStepMark).
+  local mark = ctx.stepMarks[ns.StepMarkKey(guide, step)]
+  if mark == "done" then return DONE, "markedDone" end
+  if mark == "skip" then return SKIPPED, "skippedByYou" end
   -- "Reach level N" (the end of a segment that takes you up a level): done at that level.
   if step.action == "level" then
     if ctx.level >= step.level then return DONE, "reached" end
@@ -1141,6 +1146,7 @@ function ns.GetGuideState(guide)
   local ctx = {
     blocked = {},
     skipped = SkippedQuests(),
+    stepMarks = ns.charDB and ns.charDB.stepMarks or {},
     notOffered = ns.charDB and ns.charDB.notOffered or {},
     learned = ns.db and ns.db.learnedPre or {},
     level = Api.GetPlayerLevel() or 0,
@@ -1433,6 +1439,36 @@ local function StepKey(step)
       .. tostring(step.to or step.place or "") .. ":" .. tostring(step.x or "")
   end
   return step.action .. ":" .. tostring(step.quest or step.level or "")
+end
+
+-- A step skipped or marked done by hand (the step's menu): charDB.stepMarks["<guide>:<step>"] =
+-- "skip" or "done"; the objectives it covers are part of what it is (a quest done in two places).
+function ns.StepMarkKey(guide, step)
+  local key = guide.id .. ":" .. tostring(StepKey(step))
+  if step.objectives then key = key .. ":" .. table.concat(step.objectives, ",") end
+  return key
+end
+
+function ns.GetStepMark(guide, step)
+  local marks = ns.charDB and ns.charDB.stepMarks
+  return marks and marks[ns.StepMarkKey(guide, step)] or nil
+end
+
+-- mark: "skip", "done" or nil (back as the guide sees it).
+function ns.SetStepMark(guide, step, mark)
+  if not (ns.charDB and guide and step) then return end
+  ns.charDB.stepMarks = ns.charDB.stepMarks or {}
+  ns.charDB.stepMarks[ns.StepMarkKey(guide, step)] = mark
+  if not next(ns.charDB.stepMarks) then ns.charDB.stepMarks = nil end
+  ns.Refresh()
+end
+
+-- A whole quest skipped or brought back from the step's menu (as "Skip quest" does).
+function ns.SetQuestSkipped(questID, skipped)
+  if not (ns.charDB and questID) then return end
+  ns.charDB.skippedQuests[questID] = skipped or nil
+  if not skipped and ns.charDB.notOffered then ns.charDB.notOffered[questID] = nil end
+  ns.Refresh()
 end
 
 -- A travel step you skipped ("Skip"): kept in skippedQuests as "travel:<guide>:<step>".
@@ -1820,8 +1856,10 @@ function ns.SelectGuide()
     if guide.kind == "zone" and ns.IsMapInside(mapID, guide.mapID) then here[#here + 1] = guide end
   end
   local best = ns.PickSegment(here)
+  -- No following the zone any more (05/12/2026, the user took the option and what it did away):
+  -- the guide found here the first time stays the chosen one, until you pick another or it ends.
   if best then
-    if ns.charDB then ns.charDB.lastGuide = best.id end
+    if ns.charDB then ns.charDB.lastGuide, ns.charDB.chosenGuide = best.id, best.id end
     return Prepare(best), mapID
   end
   -- No zone guide here (a city, an instance...): keep following the last one. It may have
@@ -3939,6 +3977,13 @@ local function RefreshNow()
       kept.id, kept.version, kept.level, kept.dungeons, kept.at = guide.id, questsVersion, level, dungeons, now
     end
     state.nextGuide = kept.guide
+    -- The route doesn't send you to dungeons (05/12/2026, the user: "só como possibilidade de
+    -- seleção"): a finished zone guide offers the dungeon of your level beside the next segment.
+    if guide.kind == "zone" then
+      for _, suggestion in ipairs(state.suggestions or {}) do
+        if suggestion.kind == "dungeon" then state.nextDungeon = suggestion.guide break end
+      end
+    end
   end
 
   -- The quest log's care (QuestCare.lua): a failed quest to abandon, the log almost full, a quest
@@ -4056,6 +4101,7 @@ end
 
 function ns.ResetSkippedQuests()
   wipe(ns.charDB.skippedQuests)
+  ns.charDB.stepMarks = nil
   ns.Print(L.GUIDE_RESET)
   ns.Refresh()
 end
@@ -4113,6 +4159,35 @@ function ns.QuestLogState(state)
   end
   return log
 end
+
+-- A number that changes when anything QuestLogState reads changes: the watch below compares it
+-- first and builds the strings only then (they were most of the garbage while standing still).
+local function LogSignature(state)
+  local sum, count = 0, 0
+  -- (the objectives only for the stop's quests: reading them for the whole log, every two
+  -- seconds, was most of the garbage; the rest of the log counts by "ready" alone)
+  local function Add(questID, withObjectives)
+    if not questID or not Api.IsOnQuest(questID) then return end
+    count = count + 1
+    local mix = questID * (Api.IsQuestReady(questID) and 7 or 3)
+    local objectives = withObjectives and Api.GetQuestObjectives(questID)
+    if objectives then
+      for i = 1, #objectives do
+        local objective = objectives[i]
+        mix = mix + (objective.numFulfilled or 0) * (i * 131 + 17) + (objective.finished and i * 977 or 0)
+      end
+    end
+    sum = (sum + mix * (count % 97 + 1)) % 2147483647
+  end
+  local quests = Api.GetQuestLogQuests()
+  for i = 1, #quests do Add(quests[i].questID, false) end
+  local stop, guide = state and state.stop, state and state.guide
+  if stop and guide then
+    for i = stop.first, stop.last do Add(guide.steps[i].quest, true) end
+  end
+  return sum * 1000 + count
+end
+ns.QuestLogSignature = LogSignature
 
 -- The quests whose state differs between two QuestLogState results, as "562: 9 10f -> r 9 10f".
 local function LogChanges(before, now)
@@ -4297,8 +4372,11 @@ frame:SetScript("OnUpdate", function(_, elapsed)
       return
     end
   end
+  local signature = LogSignature(state)
+  if signature == state.logSignature then return end
   local now = ns.QuestLogState(state)
   local changes = LogChanges(state.log, now)
+  state.logSignature = signature
   if #changes == 0 then return end
   state.log = now -- noted once, even if the update below fails
   NoteMissed(changes)

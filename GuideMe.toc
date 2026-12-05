@@ -1,12 +1,12 @@
 ## Interface: 16001
-## Title: guide.me
+## Title: GuideMe
 ## Notes: Free leveling guide for WoW Forever
 ## Notes-ptBR: Guia de leveling gratuito para o WoW Forever
 ## Notes-deDE: Kostenloser Leveling-Guide für WoW Forever
 ## Notes-frFR: Guide de montée en niveau gratuit pour WoW Forever
 ## Notes-esES: Guía de subida de nivel gratuita para WoW Forever
 ## Notes-esMX: Guía de subida de nivel gratuita para WoW Forever
-## Version: 1.27.0
+## Version: 2.0.0
 ## X-License: GPL-3.0
 ## IconTexture: Interface\AddOns\GuideMe\media\icon
 ## SavedVariables: GuideMeDB, GuideMeAuctionDB
@@ -48,19 +48,16 @@ Gear.lua
 Data\Talents.lua
 Talents.lua
 UI.lua
-StepList.lua
+StepMenu.lua
 SettingsPanel.lua
 GearPanel.lua
 Arrow.lua
 Buttons.lua
+WhereBar.lua
 Data\QuestItems.lua
 Vendor.lua
 VendorPanel.lua
 Bags.lua
-Data\Market.lua
-Market.lua
-Auction.lua
-AuctionPanel.lua
 Crafting.lua
 Leveling.lua
 Loot.lua
@@ -80,8 +77,6 @@ Offers.lua
 Spots.lua
 AutoQuest.lua
 Audit.lua
-Data\Trivia.lua
-Trivia.lua
 Guides\Alliance.lua
 Guides\Horde.lua
 Guides\Dungeons.lua

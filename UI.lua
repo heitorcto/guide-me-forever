@@ -175,6 +175,7 @@ local HEADER_HEIGHT = 30
 local MARK = 13 -- the marks in front of each line
 local MARK_X = PAD + 6 -- centre of the marks
 local TEXT_X = PAD + 20 -- where the text after a mark starts
+local ROW_PAD = 8 -- above and below each line's text (the rows of the new look, 05/12/2026)
 local TEXT_WIDTH = WIDTH - TEXT_X - PAD
 
 local function RGB(hex, alpha)
@@ -210,7 +211,7 @@ local C = {
   badgeText = RGB("232327"),
   none = { 1, 1, 1, 0 },
 }
-C.xp, C.zone = C.accent, C.accent
+C.xp, C.zone = C.accent, C.done -- (the zone's bar green, what is done of it: the new look, 05/12/2026)
 C.current = { C.accent[1], C.accent[2], C.accent[3], 0.10 } -- behind the line to do now
 C.doneStrip = { C.done[1], C.done[2], C.done[3], 0.15 } -- behind a line that is done
 C.doneText = C.dim -- the text of a done line, readable on its green strip
@@ -226,7 +227,7 @@ local ACTION_COLOR = { accept = C.quest, complete = C.accent, turnin = C.quest, 
   buy = C.accent, prof = C.accent }
 local ACTION_MARK = { accept = "bang", complete = "objective", turnin = "query", level = "levelup",
   fly = "chevron", fp = "ring", sethearth = "hearth", hearth = "hearth", ride = "chevron", ["goto"] = "chevron",
-  buy = "plus", prof = "objective" } -- (prof: a profession guide's step, ProfGuide.lua)
+  buy = "coins", prof = "objective" } -- (prof: a profession guide's step, ProfGuide.lua)
 ns.ACTION_COLOR = ACTION_COLOR
 ns.ACTION_MARK = ACTION_MARK
 
@@ -239,10 +240,13 @@ local MOB_CODE = "|cffff6b6b" -- C.mob
 
 -- Rounded rectangle filling `frame`: four quarter circles for the corners and three
 -- solid bands. Returns an object with :SetColor(r, g, b, a).
-function ns.RoundedRect(frame, radius, color, layer)
+-- `inset` (optional): that many pixels inside the frame's edges; `sublevel`: the draw layer's
+-- sublevel (an edge drawn under the fill: ns.EdgedRect).
+function ns.RoundedRect(frame, radius, color, layer, inset, sublevel)
   local textures = {}
+  local i = inset or 0
   local function New()
-    local texture = frame:CreateTexture(nil, layer or "BACKGROUND")
+    local texture = frame:CreateTexture(nil, layer or "BACKGROUND", nil, sublevel)
     textures[#textures + 1] = texture
     return texture
   end
@@ -252,7 +256,9 @@ function ns.RoundedRect(frame, radius, color, layer)
     corner:SetTexture(MEDIA .. "circle")
     corner:SetTexCoord(left, right, top, bottom)
     corner:SetSize(radius, radius)
-    corner:SetPoint(point)
+    local x = point:find("LEFT") and i or -i
+    local y = point:find("TOP") and -i or i
+    corner:SetPoint(point, x, y)
   end
   Corner("TOPLEFT", 0, 0.5, 0, 0.5)
   Corner("TOPRIGHT", 0.5, 1, 0, 0.5)
@@ -260,14 +266,14 @@ function ns.RoundedRect(frame, radius, color, layer)
   Corner("BOTTOMRIGHT", 0.5, 1, 0.5, 1)
 
   local top = New()
-  top:SetPoint("TOPLEFT", radius, 0)
-  top:SetPoint("BOTTOMRIGHT", frame, "TOPRIGHT", -radius, -radius)
+  top:SetPoint("TOPLEFT", radius + i, -i)
+  top:SetPoint("BOTTOMRIGHT", frame, "TOPRIGHT", -radius - i, -radius - i)
   local bottom = New()
-  bottom:SetPoint("TOPLEFT", frame, "BOTTOMLEFT", radius, radius)
-  bottom:SetPoint("BOTTOMRIGHT", -radius, 0)
+  bottom:SetPoint("TOPLEFT", frame, "BOTTOMLEFT", radius + i, radius + i)
+  bottom:SetPoint("BOTTOMRIGHT", -radius - i, i)
   local middle = New()
-  middle:SetPoint("TOPLEFT", 0, -radius)
-  middle:SetPoint("BOTTOMRIGHT", 0, radius)
+  middle:SetPoint("TOPLEFT", i, -radius - i)
+  middle:SetPoint("BOTTOMRIGHT", -i, radius + i)
 
   local rect = {}
   function rect:SetColor(r, g, b, a)
@@ -283,10 +289,19 @@ function ns.RoundedRect(frame, radius, color, layer)
   return rect
 end
 
+-- A panel's background with a 1 px edge round it (05/12/2026, the new look): the edge a faint
+-- line of the text colour (so every theme draws it), the fill one pixel inside. Returns the fill.
+C.edge = { 1, 1, 1, 0.15 }
+function ns.EdgedRect(frame, radius, color, edge)
+  ns.RoundedRect(frame, radius + 1, edge or C.edge, "BACKGROUND", 0, -8)
+  return ns.RoundedRect(frame, radius, color, "BACKGROUND", 1, -7)
+end
+
 -- A band across the top of `frame` (a title bar), `height` tall, rounded at the top like
 -- the frame. Drawn on the frame itself, just above its background, so the frame's own
 -- texts and icons stay on top of it.
-function ns.TopBand(frame, height, radius, color)
+function ns.TopBand(frame, height, radius, color, inset)
+  local i = inset or 0
   local function New()
     return frame:CreateTexture(nil, "BACKGROUND", nil, 1)
   end
@@ -294,22 +309,29 @@ function ns.TopBand(frame, height, radius, color)
   left:SetTexture(MEDIA .. "circle")
   left:SetTexCoord(0, 0.5, 0, 0.5)
   left:SetSize(radius, radius)
-  left:SetPoint("TOPLEFT")
+  left:SetPoint("TOPLEFT", i, -i)
   right:SetTexture(MEDIA .. "circle")
   right:SetTexCoord(0.5, 1, 0, 0.5)
   right:SetSize(radius, radius)
-  right:SetPoint("TOPRIGHT")
+  right:SetPoint("TOPRIGHT", -i, -i)
   left:SetVertexColor(unpack(color))
   right:SetVertexColor(unpack(color))
   local top, body = New(), New()
-  top:SetPoint("TOPLEFT", radius, 0)
-  top:SetPoint("TOPRIGHT", -radius, 0)
+  top:SetPoint("TOPLEFT", radius + i, -i)
+  top:SetPoint("TOPRIGHT", -radius - i, -i)
   top:SetHeight(radius)
-  body:SetPoint("TOPLEFT", 0, -radius)
-  body:SetPoint("TOPRIGHT", 0, -radius)
-  body:SetHeight(height - radius)
+  body:SetPoint("TOPLEFT", i, -radius - i)
+  body:SetPoint("TOPRIGHT", -i, -radius - i)
+  body:SetHeight(height - radius - i)
   top:SetColorTexture(unpack(color))
   body:SetColorTexture(unpack(color))
+  -- a hairline under the band (the new look, 05/12/2026)
+  local rule = frame:CreateTexture(nil, "BORDER")
+  rule:SetColorTexture(unpack(C.line))
+  rule:SetHeight(1)
+  rule:SetPoint("TOPLEFT", i, -height)
+  rule:SetPoint("TOPRIGHT", -i, -height)
+  return rule
 end
 
 -- A text in the body face (or `font`, e.g. ns.DISPLAY_FONT).
@@ -412,6 +434,14 @@ local function LinkButton(parent, width, label, onClick)
   button.text = text
   ns.LinkStyle(button, text)
   button:SetScript("OnClick", onClick)
+  -- A label longer than the button ends in "..." (the underline follows the text).
+  function button:SetLabel(label)
+    text:SetWidth(0)
+    text:SetWordWrap(false)
+    text:SetText(label)
+    local full = text.GetUnboundedStringWidth and text:GetUnboundedStringWidth() or text:GetStringWidth() or 0
+    text:SetWidth(math.max(1, math.min(math.ceil(full) + 1, self:GetWidth())))
+  end
   return button
 end
 
@@ -638,7 +668,7 @@ window:SetSize(WIDTH, 120)
 window:SetFrameStrata("MEDIUM")
 window:Hide()
 ns.MakeDraggable(window, "window")
-ns.RoundedRect(window, 4, C.window)
+ns.EdgedRect(window, 8, C.window)
 local width = WIDTH -- now: the corner grip changes it (ApplyWidth), saved in ui.window.width
 
 -- The window hangs from its top-left corner: a stop with more lines makes it longer at the
@@ -672,7 +702,7 @@ window:SetScript("OnDragStop", function(self)
   ns.SavePosition(self, "window")
 end)
 
-ns.TopBand(window, HEADER_HEIGHT - 2, 4, C.header) -- the title bar, a step darker
+ns.TopBand(window, HEADER_HEIGHT - 2, 8, C.header, 1) -- the title bar, a step darker
 
 -- Under the arrow's band, when the arrow sits in the window (Layout).
 local dockLine = window:CreateTexture(nil, "ARTWORK")
@@ -687,44 +717,30 @@ logo:SetSize(14, 14)
 logo:SetPoint("TOPLEFT", PAD - 2, -9)
 
 
-local closeButton = FlatButton(window, 18, 18, "x", 12, function()
-  ns.SetWindowShown(false)
-end)
-closeButton:SetPoint("TOPRIGHT", -8, -6)
-
-local collapseButton = FlatButton(window, 18, 18, "-", 14, function()
+-- The x minimizes the window to its title bar (05/12/2026, the user: "quero que o x seja o
+-- minimizar mas com o ícone de x"); again, it opens. /gm hides the window altogether.
+local collapseButton = IconButton(window, 18, "close", function()
   ns.ToggleCollapsed()
 end)
-collapseButton:SetPoint("RIGHT", closeButton, "LEFT", -1, 0)
+collapseButton:SetPoint("TOPRIGHT", -8, -6)
 
 local settingsButton = IconButton(window, 18, "gear", function()
   ns.ToggleSettings()
 end)
 settingsButton:SetPoint("RIGHT", collapseButton, "LEFT", -1, 0)
 
-local listButton = IconButton(window, 18, "list", function()
-  ns.ToggleStepList()
-end)
-listButton:SetPoint("RIGHT", settingsButton, "LEFT", -1, 0)
-
 -- The guide's name with a small down arrow: opens the guide picker.
 local zoneButton = CreateFrame("Button", nil, window)
 zoneButton:SetHeight(18)
 zoneButton:SetPoint("LEFT", logo, "RIGHT", 4, 0)
-zoneButton:SetPoint("RIGHT", listButton, "LEFT", -2, 0)
+zoneButton:SetPoint("RIGHT", settingsButton, "LEFT", -2, 0)
 local zoneBackground = ns.RoundedRect(zoneButton, 5, C.none)
-local zoneArrow = zoneButton:CreateTexture(nil, "ARTWORK")
-zoneArrow:SetTexture(MEDIA .. "chevron")
-zoneArrow:SetSize(8, 8)
-zoneArrow:SetPoint("RIGHT", -4, 0)
-zoneArrow:SetRotation(-math.pi / 2) -- the chevron points right; turn it to point down
-zoneArrow:SetVertexColor(unpack(C.dim))
 local zoneText = Text(zoneButton, 12, C.text, nil, DISPLAY)
 zoneText:SetJustifyH("LEFT")
 zoneText:SetJustifyV("MIDDLE")
 zoneText:SetWordWrap(false)
 zoneText:SetPoint("LEFT", 4, 0)
-zoneText:SetPoint("RIGHT", zoneArrow, "LEFT", -4, 0)
+zoneText:SetPoint("RIGHT", zoneButton, "RIGHT", -4, 0)
 zoneButton:SetScript("OnEnter", function()
   zoneBackground:SetColor(unpack(C.hover))
 end)
@@ -738,7 +754,7 @@ end)
 -- The whole title bar drags the window (02/12/2026, the user: players grab the guide's name and
 -- the buttons, not only the logo): the buttons on it pass a drag on to the window, and the click
 -- that ends a drag does nothing.
-for _, button in ipairs({ zoneButton, listButton, settingsButton, collapseButton, closeButton }) do
+for _, button in ipairs({ zoneButton, settingsButton, collapseButton }) do
   button:RegisterForDrag("LeftButton")
   button:SetScript("OnDragStart", function(self)
     self.dragging = true
@@ -769,8 +785,12 @@ body:SetPoint("BOTTOMRIGHT")
 -- lines, and the reward.
 -- Where you are going, as a quiet one-line label next to back / forward (the lines below are
 -- what matters, like in any step-by-step guide).
-local stopTitle = Text(body, 11, C.dim)
+-- (05/12/2026, the new look: the stop's title stands out, in bold, with a hairline under it)
+local stopTitle = Text(body, 13, C.text, nil, DISPLAY)
 stopTitle:SetWordWrap(false)
+local titleRule = body:CreateTexture(nil, "BORDER")
+titleRule:SetColorTexture(unpack(C.line))
+titleRule:SetHeight(1)
 
 local forwardButton = IconButton(window, 18, "chevron", function() ns.StepForward() end)
 local counter = Text(window, 10, C.dim)
@@ -784,6 +804,7 @@ for _, b in ipairs({ { backButton, "UI_STEP_BACK_TIP" }, { forwardButton, "UI_ST
     GameTooltip:SetOwner(self, "ANCHOR_TOP")
     GameTooltip:AddLine(L[b[2]], C.text[1], C.text[2], C.text[3])
     GameTooltip:AddLine(L.UI_STEP_WHEEL_TIP, C.dim[1], C.dim[2], C.dim[3], true)
+    GameTooltip:AddLine(L.UI_STEP_MENU_TIP, C.dim[1], C.dim[2], C.dim[3], true)
     GameTooltip:Show()
   end)
   b[1]:HookScript("OnLeave", function() GameTooltip:Hide() end)
@@ -899,6 +920,11 @@ local nextButton = LinkButton(window, TEXT_WIDTH, L.UI_GO_TO_NEXT, function()
   local nextGuide = ns.current.nextGuide
   if nextGuide then ns.ChooseGuide(nextGuide.id) end
 end)
+-- ...or the dungeon of your level, as a choice (the route doesn't send you there).
+local dungeonButton = LinkButton(window, TEXT_WIDTH, "", function()
+  local dungeon = ns.current.nextDungeon
+  if dungeon then ns.ChooseGuide(dungeon.id) end
+end)
 
 -- "Reach level N" with a long way to go: the better ways there, one row each (Guide.lua,
 -- ns.LevelOptions: quests of your level elsewhere in the route, a dungeon), and killing mobs
@@ -950,7 +976,10 @@ local function Line(i)
   if not line then
     line = { mark = body:CreateTexture(nil, "ARTWORK"), text = Text(body, 12, C.text),
       strip = body:CreateTexture(nil, "BORDER"), edge = body:CreateTexture(nil, "ARTWORK"),
-      flash = body:CreateTexture(nil, "BORDER", nil, 1) } -- the glow when it changes
+      flash = body:CreateTexture(nil, "BORDER", nil, 1), -- the glow when it changes
+      rule = body:CreateTexture(nil, "BORDER") } -- the hairline under the row
+    line.rule:SetColorTexture(unpack(C.line))
+    line.rule:SetHeight(1)
     line.strip:SetColorTexture(unpack(C.current))
     line.edge:SetColorTexture(unpack(C.accent))
     line.edge:SetWidth(2)
@@ -959,6 +988,26 @@ local function Line(i)
     line.mark:SetSize(MARK, MARK)
     line.text:SetWidth(width - TEXT_X - PAD)
     line.text:SetSpacing(2)
+    -- A right click on a step's line opens its menu (StepMenu.lua); a left drag moves the window,
+    -- as anywhere on it.
+    line.hit = CreateFrame("Button", nil, body)
+    line.hit:SetAllPoints(line.strip)
+    line.hit:RegisterForClicks("RightButtonUp")
+    line.hit:RegisterForDrag("LeftButton")
+    line.hit:SetScript("OnDragStart", function()
+      local start = window:GetScript("OnDragStart")
+      if start then start(window) end
+    end)
+    line.hit:SetScript("OnDragStop", function()
+      local stop = window:GetScript("OnDragStop")
+      if stop then stop(window) end
+    end)
+    line.hit:SetScript("OnClick", function(self)
+      local state = ns.current
+      if ns.OpenStepMenu and state and state.guide and type(self.index) == "number" then
+        ns.OpenStepMenu(state.guide, self.index)
+      end
+    end)
     lines[i] = line
   end
   return line
@@ -1235,6 +1284,49 @@ for i = 1, CARE_ROWS do
 end
 
 -- Progress
+-- The footer's band (Layout): a darker fill from its top to the window's bottom, rounded there like
+-- the window, with a hairline along its top. Drawn on the window, under its texts and bars.
+local footer = {}
+do
+  local R, I = 8, 1
+  local parts = {}
+  local function New(layer, sub)
+    local t = window:CreateTexture(nil, layer or "BACKGROUND", nil, sub or 1)
+    parts[#parts + 1] = t
+    return t
+  end
+  local fill = New()
+  fill:SetColorTexture(unpack(C.header))
+  local bottom = New()
+  bottom:SetColorTexture(unpack(C.header))
+  bottom:SetPoint("BOTTOMLEFT", R + I, I)
+  bottom:SetPoint("BOTTOMRIGHT", -R - I, I)
+  bottom:SetHeight(R)
+  for _, side in ipairs({ { "BOTTOMLEFT", 0, 0.5 }, { "BOTTOMRIGHT", 0.5, 1 } }) do
+    local corner = New()
+    corner:SetTexture(MEDIA .. "circle")
+    corner:SetTexCoord(side[2], side[3], 0.5, 1)
+    corner:SetVertexColor(unpack(C.header))
+    corner:SetSize(R, R)
+    corner:SetPoint(side[1], side[1] == "BOTTOMLEFT" and I or -I, I)
+  end
+  local rule = New("BORDER", 0)
+  rule:SetColorTexture(unpack(C.line))
+  rule:SetHeight(1)
+  function footer:SetTop(y)
+    fill:ClearAllPoints()
+    fill:SetPoint("TOPLEFT", window, "TOPLEFT", I, y)
+    fill:SetPoint("BOTTOMRIGHT", window, "BOTTOMRIGHT", -I, R + I)
+    rule:ClearAllPoints()
+    rule:SetPoint("TOPLEFT", window, "TOPLEFT", I, y)
+    rule:SetPoint("TOPRIGHT", window, "TOPRIGHT", -I, y)
+  end
+  function footer:SetShown(shown)
+    for _, t in ipairs(parts) do t:SetShown(shown) end
+  end
+  footer:SetShown(false)
+end
+
 local levelBar = ProgressBar(window, C.xp)
 local zoneBar = ProgressBar(window, C.zone)
 
@@ -1265,6 +1357,7 @@ local function ApplyWidth(w)
   rewardText:SetWidth(textWidth)
   jumpButton:SetWidth(textWidth)
   nextButton:SetWidth(textWidth)
+  dungeonButton:SetWidth(textWidth)
   tripBack:SetWidth(textWidth)
   for _, row in ipairs(levelRows) do
     row:SetWidth(width - 2 * PAD + 8)
@@ -1318,7 +1411,7 @@ local function Layout()
 
   -- The arrow, when it sits in the window (Arrow.lua, "arrowDocked"): its own band under the
   -- title bar, with a hairline under it, before the stop.
-  local y = -HEADER_HEIGHT - 4
+  local y = -HEADER_HEIGHT - 6
   local docked = ns.PlaceDockedArrow and ns.PlaceDockedArrow(window, PAD, y - 2, width - 2 * PAD)
   dockLine:SetShown(docked and true or false)
   if docked then
@@ -1341,6 +1434,14 @@ local function Layout()
   stopTitle:SetWidth(width - 2 * PAD - navigation)
   y = Place(stopTitle, PAD, y, 0)
   y = Place(detail, PAD, y, 3)
+  -- The hairline under the title, when rows follow (the new look, 05/12/2026).
+  titleRule:SetShown(linesUsed > 0)
+  if linesUsed > 0 then
+    y = y - 8
+    titleRule:ClearAllPoints()
+    titleRule:SetPoint("TOPLEFT", body, "TOPLEFT", 1, y)
+    titleRule:SetPoint("TOPRIGHT", body, "TOPRIGHT", -1, y)
+  end
   if loading:IsShown() then
     loading:ClearAllPoints()
     loading:SetPoint("TOPLEFT", body, "TOPLEFT", PAD, y - 6)
@@ -1356,6 +1457,8 @@ local function Layout()
   local onTrip = state and state.trainerTrip and state.trainer and not state.trainer.profGuide and true or false
   local onWay = not onTrip and state and state.trainer and state.trainer.onWay or nil
   local tripBackShown = false
+  -- Each line is a row from edge to edge (the new look, 05/12/2026): ROW_PAD above and below its
+  -- text and a hairline between rows; the current one on a silver strip, the done ones on green.
   for i, line in ipairs(lines) do
     local shown = i <= linesUsed
     local band = shown and (line.current or line.done) or false
@@ -1364,26 +1467,34 @@ local function Layout()
     line.strip:SetShown(band)
     line.edge:SetShown(band)
     line.flash:SetShown(shown)
+    line.rule:SetShown(shown and i < linesUsed)
+    line.hit.index = shown and line.key or nil
+    line.hit:SetShown(shown and type(line.key) == "number")
     if shown then
-      local gap = i == 1 and 10 or 7
       local height = math.max(MARK, line.text:GetStringHeight())
+      local top = y - (i == 1 and 0 or 1) -- (under the hairline of the row above)
       line.text:ClearAllPoints()
-      line.text:SetPoint("TOPLEFT", body, "TOPLEFT", TEXT_X, y - gap)
+      line.text:SetPoint("TOPLEFT", body, "TOPLEFT", TEXT_X, top - ROW_PAD)
       line.mark:ClearAllPoints()
-      line.mark:SetPoint("CENTER", body, "TOPLEFT", MARK_X, y - gap - 7)
+      line.mark:SetPoint("CENTER", body, "TOPLEFT", MARK_X, top - ROW_PAD - 7)
       line.strip:ClearAllPoints()
-      line.strip:SetPoint("TOPLEFT", body, "TOPLEFT", 4, y - gap + 3)
-      line.strip:SetPoint("BOTTOMRIGHT", body, "TOPRIGHT", -4, y - gap - height - 3)
+      line.strip:SetPoint("TOPLEFT", body, "TOPLEFT", 1, top)
+      line.strip:SetPoint("BOTTOMRIGHT", body, "TOPRIGHT", -1, top - ROW_PAD - height - ROW_PAD)
       line.flash:ClearAllPoints()
       line.flash:SetAllPoints(line.strip)
       if band then
         line.strip:SetColorTexture(unpack(line.done and C.doneStrip or C.current))
         line.edge:SetColorTexture(unpack(line.done and C.done or C.accent))
+        -- (a little in from the window's edge and shorter than the row: right on the 1 px edge
+        -- it looked like the edge grew thicker there, 05/12/2026, the user: "parece torta")
         line.edge:ClearAllPoints()
-        line.edge:SetPoint("TOPLEFT", line.strip, "TOPLEFT")
-        line.edge:SetPoint("BOTTOMLEFT", line.strip, "BOTTOMLEFT")
+        line.edge:SetPoint("TOPLEFT", line.strip, "TOPLEFT", 4, -6)
+        line.edge:SetPoint("BOTTOMLEFT", line.strip, "BOTTOMLEFT", 4, 6)
       end
-      y = y - gap - height
+      y = top - ROW_PAD - height - ROW_PAD
+      line.rule:ClearAllPoints()
+      line.rule:SetPoint("TOPLEFT", body, "TOPLEFT", 1, y)
+      line.rule:SetPoint("TOPRIGHT", body, "TOPRIGHT", -1, y)
       if (onTrip or onWay) and line.key == "trainer" and not tripBackShown then
         -- (in a profession guide the trip goes back to its step, not to the quests: ProfGuide.lua)
         tripBack.text:SetText(onWay == "trainer" and L.UI_SKIP_TRAINER or onWay == "vendor" and L.UI_SKIP_VENDOR
@@ -1396,6 +1507,7 @@ local function Layout()
     end
   end
   tripBack:SetShown(tripBackShown)
+  local rowsEnd = linesUsed > 0 and y or nil -- (the footer right under the last row: below)
 
   y = Place(rewardText, TEXT_X, y, 6)
 
@@ -1414,6 +1526,13 @@ local function Layout()
     nextButton:ClearAllPoints()
     nextButton:SetPoint("TOPLEFT", window, "TOPLEFT", TEXT_X, y - 6)
     y = y - 6 - 18
+  end
+  local showDungeon = state.step == nil and state.nextDungeon ~= nil
+  dungeonButton:SetShown(showDungeon)
+  if showDungeon then
+    dungeonButton:ClearAllPoints()
+    dungeonButton:SetPoint("TOPLEFT", window, "TOPLEFT", TEXT_X, y - (showNextGuide and 2 or 6))
+    y = y - (showNextGuide and 2 or 6) - 18
   end
 
   -- "Reach level N": the ways there, under the title (the step itself, so also collapsed).
@@ -1462,6 +1581,7 @@ local function Layout()
   local suggestionsShown = 0
   for _, row in ipairs(suggestRows) do
     local shown = not collapsed and row.guideID ~= nil and state.step == nil
+      and not (state.nextDungeon and row.guideID == state.nextDungeon.id)
     row:SetShown(shown)
     if shown then
       row:ClearAllPoints()
@@ -1473,13 +1593,22 @@ local function Layout()
 
   local showLevel = not collapsed and ns.GetSetting("showLevelBar")
   local showZone = not collapsed and ns.GetSetting("showZoneBar")
-  levelBar:SetShown(showLevel)
-  zoneBar:SetShown(showZone)
-  if showLevel then y = levelBar:Place(y - 12) end
-  if showZone then y = zoneBar:Place(y - (showLevel and 10 or 12)) end
-
   local profession = state.guide ~= nil and state.guide.kind == "profession"
   local showSkip = not collapsed and (profession or (state.step ~= nil and state.stepStatus ~= ns.DONE)) and not state.holding
+  -- The footer, a darker band to the bottom with a hairline over it (the new look, 05/12/2026):
+  -- the bars and "Skip quest".
+  local footerShown = showLevel or showZone or showSkip
+  footer:SetShown(footerShown)
+  if footerShown then
+    if y ~= rowsEnd then y = y - 10 end
+    footer:SetTop(y)
+    y = y - 4
+  end
+  levelBar:SetShown(showLevel)
+  zoneBar:SetShown(showZone)
+  if showLevel then y = levelBar:Place(y - 8) end
+  if showZone then y = zoneBar:Place(y - (showLevel and 10 or 8)) end
+
   skipButton:SetShown(showSkip)
   skipButton.undo = not profession and (state.stepReason == "skippedByYou" or state.stepReason == "notOffered")
   -- ("Reach level N" and the plan's travel steps: "Go on anyway", and "Show it again" to undo.)
@@ -1526,7 +1655,6 @@ local function Layout()
       Layout()
     end)
   end
-  collapseButton.text:SetText(collapsed and "+" or "-")
 end
 
 -- The grip in the bottom-right corner, six dots: drag it sideways for a wider or narrower
@@ -1947,6 +2075,49 @@ end
 -- The stop shown starts with a way in or out (ShowStop): that is the line to do now.
 local viaShown = false
 
+-- What an objective is done by: "kill" (killing a creature, or an item only creatures drop),
+-- "talk", or nil (anything else: an object to click, a vendor, a place).
+local function ObjectiveKind(where)
+  if not where then return nil end
+  if where.kind == "kill" or where.kind == "talk" then return where.kind end
+  if where.kind == "item" and (where.npcs or where.many) and not where.objects and not where.vendors
+    and not where.pack and not where.parts then
+    return "kill"
+  end
+  return nil
+end
+local KIND_MARK = { kill = "sword", talk = "talk" }
+
+-- The mark of one objective's line (the stop of one quest's objectives).
+local function ObjectiveMark(guide, questID, index)
+  local quest = questID and guide.quests and guide.quests[questID]
+  local kind = quest and quest.where and ObjectiveKind(quest.where[index])
+  return KIND_MARK[kind] or ACTION_MARK.complete
+end
+
+-- The mark of a step: a sword when what is left is killing (also for what only creatures drop),
+-- a speech balloon when it is talking to someone (05/12/2026, the user), the diamond for anything
+-- else to do.
+local function StepMark(guide, step)
+  if step.action ~= "complete" then return ACTION_MARK[step.action] end
+  local quest = step.quest and guide.quests and guide.quests[step.quest]
+  local where = quest and quest.where
+  if not where then return ACTION_MARK.complete end
+  local kind
+  local list = step.objectives
+  if not list or #list == 0 then
+    list = {}
+    for n in pairs(where) do list[#list + 1] = n end
+  end
+  for _, n in ipairs(list) do
+    local k = ObjectiveKind(where[n])
+    if not k or (kind and k ~= kind) then return ACTION_MARK.complete end
+    kind = k
+  end
+  return KIND_MARK[kind] or ACTION_MARK.complete
+end
+ns.StepMark = StepMark
+
 local function StepLine(guide, state, index, withObjectives)
   local step = guide.steps[index]
   local status = state.status[index]
@@ -1981,7 +2152,7 @@ local function StepLine(guide, state, index, withObjectives)
     -- (the line to do now: the quest whose place the arrow points at, else the first left)
     local focus = ns.FocusStep and ns.FocusStep(state)
     local markColor = repeatable and step.action ~= "complete" and C.repeatable or ACTION_COLOR[step.action]
-    AddLine(ACTION_MARK[step.action], markColor, text, C.text,
+    AddLine(StepMark(guide, step), markColor, text, C.text,
       index == (focus or state.index) and not state.detour and not viaShown, index)
   else
     local reason, key = ns.StatusText(guide, step, status, state.reason[index])
@@ -2185,7 +2356,8 @@ local function ShowStop(guide, state)
         if objective.done then
           AddLine("check", C.done, objective.text, C.doneText, false, key)
         else
-          AddLine("objective", C.accent, ObjectiveText(guide, first, objective, false), C.text, current, key)
+          AddLine(ObjectiveMark(guide, first.quest, objective.index), C.accent,
+            ObjectiveText(guide, first, objective, false), C.text, current, key)
           current = false
         end
       end
@@ -2272,12 +2444,6 @@ local function ShowStop(guide, state)
   if freeSlots then
     AddLine("bang", C.warning, L.STOP_BAGS_FULL:format(freeSlots), C.text)
   end
-  -- A grey item deleted to make room for the loot, for a while (Bags.lua).
-  local deletedLink, deletedCount = ns.BagsDeleted and ns.BagsDeleted()
-  if deletedLink then
-    local what = deletedCount and deletedCount > 1 and (deletedLink .. " x" .. deletedCount) or deletedLink
-    AddLine(nil, nil, L.STOP_BAGS_DELETED:format(what), C.dim)
-  end
   -- In a group: where the others are (Group.lua).
   local groupLine = ns.GroupLine and ns.GroupLine(state)
   if groupLine then
@@ -2336,7 +2502,7 @@ local function Render(state)
       if step.action == "level" then
         -- (said below)
       elseif state.sameContinent then
-        AddLine(ACTION_MARK[step.action], ACTION_COLOR[step.action],
+        AddLine(StepMark(guide, step), ACTION_COLOR[step.action],
           L.TRAVEL_FIRST_STEP:format(Sentence(step, QUEST_CODE .. ns.QuestTitle(guide, step.quest) .. "|r", guide)), C.dim)
         stepShown = true
       else
@@ -2368,9 +2534,16 @@ local function Render(state)
       stopTitle:SetText(ns.GuideTitle(guide))
       local text = ns.FinishedText(guide)
       local nextGuide = state.nextGuide
-      if nextGuide then
+      local dungeon = state.nextDungeon
+      if nextGuide and dungeon then
+        text = text .. "\n\n" .. L.NEXT_CHOOSE
+      elseif nextGuide then
         text = text .. "\n\n" .. L.NEXT_IN_ROUTE:format(ns.GuideTitle(nextGuide), ns.GuideLevels(nextGuide))
       end
+      nextButton:SetLabel(dungeon and nextGuide
+        and L.UI_GO_TO_NEXT_NAMED:format(ns.GuideTitle(nextGuide), ns.GuideLevels(nextGuide)) or L.UI_GO_TO_NEXT)
+      dungeonButton:SetLabel(dungeon
+        and L.UI_GO_TO_DUNGEON:format(ns.GuideTitle(dungeon), ns.GuideLevels(dungeon)) or "")
       detail:SetText(text)
     elseif state.mapID then
       stopTitle:SetText(ns.ZoneName(state.mapID))

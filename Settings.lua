@@ -27,7 +27,6 @@ local DEFAULTS = {
   showDistance = true,
   arrowTime = true, -- about how long it takes, after the distance under the arrow
   walkPaths = true, -- the arrow follows trails, passes and cave mouths (Paths.lua)
-  useMeters = false, -- meters instead of yards
   arrowSize = 100, -- the arrow's pointer, in percent of its standard size
   arrowDistanceSize = 100, -- the distance under it ("12 m")
   arrowTextSize = 100, -- the text under the distance (where to go)
@@ -62,7 +61,6 @@ local DEFAULTS = {
   questLogNotes = true, -- in the game's quest log, a line under each quest: what the guide still uses and what can go (QuestLogNotes.lua)
   autoFly = false, -- take the guide's flight as soon as the flight master's map opens (FlightMap.lua)
   leftoverItems = true, -- quest items left over from quests you have done, said in the stop (Vendor.lua)
-  autoDeleteJunk = false, -- full bags while looting: the cheapest grey item goes on your next click (Bags.lua; it deletes, so off)
   openContainers = true, -- clams, satchels and pouches opened on your next click or key press (Bags.lua)
   sortAmmo = true, -- partial stacks of the same ammo joined in a quiver or ammo pouch (Bags.lua)
   routeDungeons = true, -- the route sends you to dungeons where questing alone runs thin
@@ -71,7 +69,6 @@ local DEFAULTS = {
   craftShopping = true, -- beside the auction house, what the profession plans need (CraftPlan.lua)
   auctionFlip = true, -- beside the auction house, what is worth flipping, and the notebook (Auction.lua)
   trainerAdvisor = true, -- your class trainer when there is something new to learn (Trainer.lua)
-  triviaFlights = true, -- the Curiosidades window during flights (Trivia.lua)
   talentAdvisor = true, -- the next talent point in the window and framed in the talent window
   talentList = true, -- the build's list beside the talent window (its switch is on the window's bottom bar)
   itemAdvisor = true, -- items better for you: tooltip line, vendor and quest reward frames (ItemScore.lua)
@@ -85,9 +82,25 @@ ns.ARROW_SIZE_MIN, ns.ARROW_SIZE_MAX, ns.ARROW_SIZE_STEP = 50, 200, 5
 -- window would be hard to find again.
 ns.WINDOW_ALPHA_MIN, ns.WINDOW_ALPHA_STEP = 20, 5
 
+-- Options that are no longer a choice (05/12/2026, the user): the end-of-segment suggestions, the
+-- bag and leftover-item lines and the item advisor are always on; the auction tool is put away
+-- (its files are not loaded) until it comes back better thought out. What was saved is ignored.
+local FORCED = {
+  showSuggestions = true, bagWarning = true, leftoverItems = true, itemAdvisor = true, auctionFlip = false,
+  animations = true, -- (05/12/2026, the user: always on, no switch)
+  showMinimapButton = true, -- (05/12/2026, the user: always there, no switch)
+  showDistance = true, mapPin = true, minimapPin = true, -- (05/12/2026: always, no switch)
+  walkPaths = true, classTeleports = true, deathSkip = true, -- (05/12/2026: the guide's shortcuts, always)
+  -- (05/12/2026, the user: no route switches. Quests too early wait and the difficulty line
+  -- shows, always; dungeons are not sent by the route any more, only offered at a finished zone
+  -- guide, beside the next segment: state.nextDungeon in Guide.lua)
+  holdEarly = true, questDifficulty = true, routeDungeons = false,
+}
+
 local listeners = {}
 
 function ns.GetSetting(key)
+  if FORCED[key] ~= nil then return FORCED[key] end
   local saved = ns.db and ns.db.settings and ns.db.settings[key]
   if saved == nil then return DEFAULTS[key] end
   return saved
@@ -107,8 +120,8 @@ end
 -- "230 jardas" / "210 m", or nil when the distance is turned off.
 function ns.FormatDistance(yards)
   if not yards or not ns.GetSetting("showDistance") then return nil end
-  if ns.GetSetting("useMeters") then
-    return ns.L.UI_METERS:format(math.floor(yards * 0.9144 + 0.5))
-  end
-  return ns.L.UI_YARDS:format(math.floor(yards + 0.5))
+  -- The unit each language of the game uses (05/12/2026, the user asked for it by language, no
+  -- switch): English says yards, the others metres, with the same number, as the game's own
+  -- texts do ("40 yd range", "Alcance de 40 m", "40 Meter Reichweite").
+  return ns.L.UI_DISTANCE:format(math.floor(yards + 0.5))
 end

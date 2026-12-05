@@ -23,10 +23,15 @@ local Below, Note = kit.Below, kit.Note
 
 local CHIP_HEIGHT = 24
 local CHIP_GAP = 18
-local SLOT_WIDTH = 108 -- the slot's name
-local ICON = 16
-local ENTRY_HEIGHT = 36 -- an item: its name, and where it comes from under it
-local EMPTY_HEIGHT = 22 -- a row with nothing in it
+-- (05/12/2026, the user: "melhorar a exibição desses itens, está difícil assim"): each slot is a
+-- card, its name on top with "3 more" at the right, and each item a row with a big icon, its name
+-- in the quality colour, where it comes from under it, and what it's worth to you at the right.
+local CARD_PAD = 12
+local CARD_HEAD = 30 -- the slot's name
+local ICON = 32
+local ENTRY_HEIGHT = 46 -- an item: its icon, name and source
+local EMPTY_HEIGHT = 26 -- a card with nothing in it: one line of words
+local SLOT_WIDTH = CARD_PAD -- (where the entries start in the card)
 local MORE_SHOWN = 3 -- the next ones under "3 more"
 local REDRAW = 0.25 -- seconds: while the items are being scored
 local QUALITY = {
@@ -231,43 +236,55 @@ local function ShowTip(owner, lines)
   GameTooltip:Show()
 end
 
--- An item: icon, name, what it's worth to you at the right; where it comes from under it.
+-- An item: a big icon, the name and under it where it comes from; at the right, what it's worth to
+-- you ("+80%") and under it the level it asks for. A hairline over every item but the first.
 local function NewEntry(parent)
   local entry = CreateFrame("Frame", nil, parent)
-  entry:SetSize(W - SLOT_WIDTH, ENTRY_HEIGHT)
+  entry:SetSize(W - 2 * CARD_PAD, ENTRY_HEIGHT)
+  entry.rule = entry:CreateTexture(nil, "BORDER")
+  entry.rule:SetColorTexture(1, 1, 1, 0.06)
+  entry.rule:SetHeight(1)
+  entry.rule:SetPoint("TOPLEFT", 0, 0)
+  entry.rule:SetPoint("TOPRIGHT", 0, 0)
   local item = CreateFrame("Button", nil, entry)
-  item:SetPoint("TOPLEFT", 0, 0)
-  item:SetPoint("TOPRIGHT", 0, 0)
-  item:SetHeight(18)
+  item:SetPoint("TOPLEFT", 0, -6)
+  item:SetSize(ICON, ICON)
   entry.item = item
-  item.background = ns.RoundedRect(item, 3, C.none)
   item.icon = item:CreateTexture(nil, "ARTWORK")
-  item.icon:SetSize(ICON, ICON)
-  item.icon:SetPoint("LEFT", 2, 0)
-  item.right = Text(item, 11, C.dim)
-  item.right:SetJustifyH("RIGHT")
-  item.right:SetJustifyV("MIDDLE")
-  item.right:SetPoint("RIGHT", -kit.ROW_RIGHT, 0)
-  item.name = Text(item, 12, C.text)
-  item.name:SetJustifyV("MIDDLE")
+  item.icon:SetAllPoints()
+  item.icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
+  item.frame = item:CreateTexture(nil, "OVERLAY")
+  item.frame:SetPoint("TOPLEFT", -1, 1)
+  item.frame:SetPoint("BOTTOMRIGHT", 1, -1)
+  item.frame:SetTexture(ns.MEDIA .. "outline")
+  item.frame:SetAlpha(0.8)
+  item.gain = Text(entry, 14, C.done, nil, ns.DISPLAY_FONT)
+  item.gain:SetJustifyH("RIGHT")
+  item.gain:SetPoint("TOPRIGHT", entry, "TOPRIGHT", 0, -7)
+  item.level = Text(entry, 11, C.dim)
+  item.level:SetJustifyH("RIGHT")
+  item.level:SetPoint("TOPRIGHT", item.gain, "BOTTOMRIGHT", 0, -3)
+  item.name = Text(entry, 13, C.text)
   item.name:SetWordWrap(false)
-  item.name:SetPoint("LEFT", item.icon, "RIGHT", 6, 0)
-  item.name:SetPoint("RIGHT", item.right, "LEFT", -8, 0)
-  item:SetScript("OnEnter", function(self)
-    self.background:SetColor(unpack(kit.HOVER))
-    if self.link then
+  item.name:SetPoint("TOPLEFT", item, "TOPRIGHT", 10, -1)
+  item.name:SetPoint("RIGHT", entry, "RIGHT", -96, 0)
+  local function Over(self)
+    if item.link then
       GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-      GameTooltip:SetHyperlink(self.link)
+      GameTooltip:SetHyperlink(item.link)
       GameTooltip:Show()
     end
-  end)
-  item:SetScript("OnLeave", function(self)
-    self.background:SetColor(unpack(C.none))
-    GameTooltip:Hide()
-  end)
+  end
+  item:SetScript("OnEnter", Over)
+  item:SetScript("OnLeave", function() GameTooltip:Hide() end)
+  -- (the name shows the item's tooltip too)
+  local nameButton = CreateFrame("Button", nil, entry)
+  nameButton:SetAllPoints(item.name)
+  nameButton:SetScript("OnEnter", Over)
+  nameButton:SetScript("OnLeave", function() GameTooltip:Hide() end)
   local source = CreateFrame("Button", nil, entry)
-  source:SetPoint("TOPLEFT", item, "BOTTOMLEFT", ICON + 8, -1)
-  source:SetPoint("RIGHT", entry, "RIGHT", -kit.ROW_RIGHT, 0)
+  source:SetPoint("TOPLEFT", item.name, "BOTTOMLEFT", 0, -4)
+  source:SetPoint("RIGHT", entry, "RIGHT", -96, 0)
   source:SetHeight(16)
   source.text = Text(source, 11, C.dim)
   source.text:SetJustifyV("MIDDLE")
@@ -304,7 +321,9 @@ local function FillEntry(entry, pick, worn, yours)
   item.link = pick.link
   item.icon:SetTexture(pick.icon or (ns.MEDIA .. "circle"))
   item.name:SetText(pick.name or "?")
-  item.name:SetTextColor(unpack(QUALITY[pick.quality or 1] or QUALITY[1]))
+  local quality = QUALITY[pick.quality or 1] or QUALITY[1]
+  item.name:SetTextColor(unpack(quality))
+  item.frame:SetVertexColor(quality[1], quality[2], quality[3])
   local right, color = "", C.dim
   if yours then
     right, color = L.GEAR_YOURS, C.done
@@ -324,11 +343,9 @@ local function FillEntry(entry, pick, worn, yours)
     end
   end
   local level = Api.GetPlayerLevel() or 1
-  if pick.required and pick.required > level then
-    right = right ~= "" and L.GEAR_AT_LEVEL:format(right, pick.required) or L.GEAR_LEVEL:format(pick.required)
-  end
-  item.right:SetText(right)
-  item.right:SetTextColor(unpack(color))
+  item.gain:SetText(right)
+  item.gain:SetTextColor(unpack(color))
+  item.level:SetText(pick.required and pick.required > level and L.GEAR_LEVEL:format(pick.required) or "")
   local first = pick.sources and pick.sources[1]
   if first then
     local text, tip, action = ns.GearSourceText(first, pick.name)
@@ -354,32 +371,33 @@ local rows = {}
 local previous = status
 for i, display in ipairs(DISPLAY) do
   local row = CreateFrame("Frame", nil, page)
-  row:SetSize(W, ENTRY_HEIGHT)
-  Below(row, page, previous, i == 1 and 10 or 4)
+  row:SetSize(W, CARD_HEAD + ENTRY_HEIGHT + 4)
+  Below(row, page, previous, i == 1 and 12 or 8)
   row.display = display
-  row.slot = Text(row, 12, C.dim)
-  row.slot:SetWidth(SLOT_WIDTH - 8)
+  ns.EdgedRect(row, 6, C.card)
+  row.slot = Text(row, 12, C.text, nil, ns.DISPLAY_FONT)
   row.slot:SetWordWrap(false)
-  row.slot:SetPoint("TOPLEFT", 0, -2)
+  row.slot:SetPoint("TOPLEFT", CARD_PAD, -10)
   row.slot:SetText(L["GEAR_SLOT_" .. display.key:upper() .. (display.index and tostring(display.index) or "")])
   row.more = CreateFrame("Button", nil, row)
-  row.more:SetSize(SLOT_WIDTH - 8, 16)
-  row.more:SetPoint("TOPLEFT", row.slot, "BOTTOMLEFT", 0, -3)
+  row.more:SetSize(120, 16)
+  row.more:SetPoint("TOPRIGHT", -CARD_PAD, -9)
   row.more.text = Text(row.more, 11, C.accent)
+  row.more.text:SetJustifyH("RIGHT")
   row.more.text:SetJustifyV("MIDDLE")
-  row.more.text:SetPoint("LEFT", 0, 0)
+  row.more.text:SetPoint("RIGHT", 0, 0)
   ns.LinkStyle(row.more, row.more.text)
   row.more:SetScript("OnClick", function()
     row.expanded = not row.expanded
     DrawRows(true)
   end)
   row.empty = Text(row, 11, C.dim)
-  row.empty:SetPoint("TOPLEFT", SLOT_WIDTH, -2)
-  row.empty:SetWidth(W - SLOT_WIDTH - kit.ROW_RIGHT)
+  row.empty:SetPoint("TOPLEFT", CARD_PAD, -CARD_HEAD)
+  row.empty:SetWidth(W - 2 * CARD_PAD)
   row.entries = {}
   for e = 1, 1 + MORE_SHOWN do
     local entry = NewEntry(row)
-    entry:SetPoint("TOPLEFT", row, "TOPLEFT", SLOT_WIDTH, -(e - 1) * ENTRY_HEIGHT)
+    entry:SetPoint("TOPLEFT", row, "TOPLEFT", CARD_PAD, -CARD_HEAD - (e - 1) * ENTRY_HEIGHT)
     entry:Hide()
     row.entries[e] = entry
   end
@@ -428,7 +446,8 @@ DrawRows = function(force)
       used = used + 1
       local entry = row.entries[used]
       entry:ClearAllPoints()
-      entry:SetPoint("TOPLEFT", row, "TOPLEFT", SLOT_WIDTH, -(used - 1) * ENTRY_HEIGHT)
+      entry:SetPoint("TOPLEFT", row, "TOPLEFT", CARD_PAD, -CARD_HEAD - (used - 1) * ENTRY_HEIGHT)
+      entry.rule:SetShown(used > 1)
       local yours = false
       for _, w in ipairs(wornList) do
         if w.id == pick.id then yours = true end
@@ -456,8 +475,8 @@ DrawRows = function(force)
     row.more:SetShown(#alts > 0)
     row.more.text:SetText(row.expanded and L.GEAR_LESS or L.GEAR_MORE:format(#alts))
     -- (a row with only words in it is one line high, unless "3 more" sits under its name)
-    local height = math.max(1, used) * ENTRY_HEIGHT
-    if not main and used == 1 and #alts == 0 then height = EMPTY_HEIGHT end
+    local height = CARD_HEAD + math.max(1, used) * ENTRY_HEIGHT + 2
+    if not main and used == 1 then height = CARD_HEAD + EMPTY_HEIGHT end
     row:SetHeight(height)
   end
   -- How far the look is.

@@ -61,7 +61,10 @@ end
 local OFF_HAND_ROW
 for _, row in ipairs(ROWS) do if row.key == "offhand" then OFF_HAND_ROW = row end end
 
-local function Data() return ns.gearData end
+local function Data()
+  if not ns.gearData and ns.LoadLater then ns.LoadLater("gear") end
+  return ns.gearData
+end
 
 -- Specs and bands ------------------------------------------------------------------------
 

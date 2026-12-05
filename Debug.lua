@@ -338,6 +338,7 @@ function ns.RunDiagnostic()
 
   -- Curiosidades: how many facts and read, and the place recognized here.
   section(report, "trivia", function()
+    if not ns.TriviaDebugInfo then return end -- (the Curiosidades left on 05/12/2026)
     local info = ns.TriviaDebugInfo()
     report.trivia = info
     ns.Print(("%s: %d / %d, %s: %s (%d)"):format(
@@ -363,6 +364,7 @@ function ns.RunDiagnostic()
   -- Flips at the auction house (Auction.lua): the newer house's API, the last read of each house,
   -- what the list shows, the watch, a purchase going on and the notebook.
   section(report, "auction", function()
+    if not ns.AuctionDebugInfo then return end -- (the auction tool is off for now, 05/12/2026)
     local info = ns.AuctionDebugInfo()
     info.panel = ns.AuctionPanelDebugInfo and ns.AuctionPanelDebugInfo()
     report.auction = info

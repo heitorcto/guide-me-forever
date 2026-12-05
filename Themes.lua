@@ -112,6 +112,9 @@ function ns.ThemePaletteOf(key)
     palette = {}
     for role, color in pairs(C) do palette[role] = color end
     palette.light, palette.side, palette.behind, palette.landed = false, C.quest, C.danger, C.done
+    -- The arrow green when you are going the right way, in the usual look (05/12/2026, the user);
+    -- the other themes keep their accent there.
+    palette.ahead = C.done
   end
   palettes[key] = palette
   return palette

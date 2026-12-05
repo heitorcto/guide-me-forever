@@ -18,14 +18,16 @@ local ADDON_NAME, ns = ...
 local L, Api = ns.L, ns.Api
 local C, Text = ns.COLORS, ns.Text
 
-local WIDTH, HEIGHT = 660, 540
+-- (05/12/2026, the user: the panel looked best at 120% and wider; one size, no option for it)
+local WIDTH, HEIGHT = 980, 560 -- wider than tall, like a screen
+local BASE_SCALE = 1.2
 local HEADER = 46
-local SIDEBAR = 172
+local SIDEBAR = 190
 local PAD = 18
 local CONTENT_WIDTH = WIDTH - SIDEBAR - 2 * PAD
 local CONTENT_HEIGHT = HEIGHT - HEADER - 2 * PAD
-local TAB_HEIGHT = 32
-local TAB_GAP = 2
+local TAB_HEIGHT = 34
+local TAB_GAP = 0
 
 -- One grid for every page (14/11/2026, the panel's design pass): titles, sections and plain
 -- texts start at the page's left edge; every row you can click (a switch, a guide, a build, a
@@ -40,6 +42,7 @@ local NOTE_GAP = 4 -- between a switch's words and what explains them, inside th
 local NOTE_PAD = 8 -- under that explanation, to the row's bottom
 local SECTION_GAP = 22 -- above a section's title
 local HEADER_GAP = 14 -- under a page's title and line, before its first row
+local SECTION_RULE = 12 -- under a section's title: its line and the room around it
 
 -- A page taller than the panel scrolls (the Navigation tab is).
 -- The view runs from the header's line to just above the panel's rounded bottom edge, so a
@@ -69,6 +72,10 @@ local ROW_HOVER = HOVER
 -- while you type in it.
 local FIELD_EDGE = { C.text[1], C.text[2], C.text[3], 0.08 }
 local FIELD_EDGE_HOVER = { C.text[1], C.text[2], C.text[3], 0.18 }
+-- A card's edge (the theme cards, the kinds of guide): the new look's outline, lighter under the
+-- mouse; the chosen one in the accent.
+local CARD_EDGE = { 1, 1, 1, 0.15 }
+local CARD_EDGE_HOVER = { 1, 1, 1, 0.32 }
 local FIELD_EDGE_FOCUS = { C.accent[1], C.accent[2], C.accent[3], 0.55 }
 local DIM_CODE = "|cffbbbbc2" -- C.dim, inside a text
 
@@ -79,9 +86,9 @@ panel:SetSize(WIDTH, HEIGHT)
 panel:SetFrameStrata("DIALOG")
 panel:Hide()
 ns.MakeDraggable(panel, "settings")
-ns.RoundedRect(panel, 4, C.window)
+ns.EdgedRect(panel, 8, C.window)
 
-ns.TopBand(panel, HEADER, 4, C.header) -- the title bar, a step darker
+ns.TopBand(panel, HEADER, 8, C.header, 1) -- the title bar, a step darker
 ns.CloseOnEscape("GuideMeSettings")
 
 -- The logo before the name, as on the guide window's title bar.
@@ -93,7 +100,7 @@ logo:SetPoint("LEFT", panel, "TOPLEFT", PAD, -HEADER / 2)
 local title = Text(panel, 15, C.text, nil, ns.DISPLAY_FONT)
 title:SetJustifyV("MIDDLE")
 title:SetPoint("LEFT", logo, "RIGHT", 8, 0)
-title:SetText("guide.me")
+title:SetText("GuideMe")
 
 local subtitle = Text(panel, 13, C.dim)
 subtitle:SetPoint("BOTTOMLEFT", title, "BOTTOMRIGHT", 8, 0)
@@ -109,9 +116,29 @@ local function Divider(point, relativePoint, x, y, width, height)
   line:SetSize(width, height)
   return line
 end
--- (the header line follows the panel when the grip makes it wider)
-Divider("TOPLEFT", "TOPLEFT", 0, -HEADER, WIDTH, 1):SetPoint("TOPRIGHT", panel, "TOPRIGHT", 0, -HEADER)
+-- (the header's line comes with the title bar, ns.TopBand)
 Divider("TOPLEFT", "TOPLEFT", SIDEBAR, -HEADER, 1, HEIGHT - HEADER)
+-- The sidebar a step darker than the page, like the title bar (the new look, 05/12/2026), down
+-- to the panel's rounded bottom-left corner.
+do
+  local function Fill()
+    local texture = panel:CreateTexture(nil, "BACKGROUND", nil, 1)
+    texture:SetColorTexture(unpack(C.header))
+    return texture
+  end
+  local upper = Fill()
+  upper:SetPoint("TOPLEFT", 1, -HEADER - 1)
+  upper:SetPoint("BOTTOMRIGHT", panel, "BOTTOMLEFT", SIDEBAR, 9)
+  local lower = Fill()
+  lower:SetPoint("TOPLEFT", panel, "BOTTOMLEFT", 9, 9)
+  lower:SetPoint("BOTTOMRIGHT", panel, "BOTTOMLEFT", SIDEBAR, 1)
+  local corner = panel:CreateTexture(nil, "BACKGROUND", nil, 1)
+  corner:SetTexture(ns.MEDIA .. "circle")
+  corner:SetTexCoord(0, 0.5, 0.5, 1)
+  corner:SetSize(8, 8)
+  corner:SetPoint("BOTTOMLEFT", 1, 1)
+  corner:SetVertexColor(unpack(C.header))
+end
 
 -- Widgets -----------------------------------------------------------------------
 
@@ -141,6 +168,8 @@ local function Below(region, page, after, gap)
   region:ClearAllPoints()
   local indent = region.indent or 0
   if after then
+    -- (a section's title has its line under it: what follows starts below the line)
+    if after.kind == "section" then gap = gap + SECTION_RULE end
     region:SetPoint("TOPLEFT", after, "BOTTOMLEFT", indent - (after.indent or 0), -gap)
   else
     region:SetPoint("TOPLEFT", page, "TOPLEFT", indent, -gap)
@@ -150,7 +179,7 @@ end
 
 -- Title and one line of explanation at the top of a page. Returns the last piece.
 local function PageTitle(page, titleText, subtitleText)
-  local heading = Text(page, 16, C.text, nil, ns.DISPLAY_FONT)
+  local heading = Text(page, 20, C.text, nil, ns.DISPLAY_FONT)
   heading:SetWidth(CONTENT_WIDTH)
   heading:SetText(titleText)
   heading.kind = "header"
@@ -164,11 +193,10 @@ local function PageTitle(page, titleText, subtitleText)
   return Below(line, page, heading, 5)
 end
 
--- A section's title, with a hairline from its last word to the page's right edge (or to the
--- link at the end of the title, SectionLink): the line says where a group starts, without a box
--- around it.
+-- A section's title, with a hairline under it across the page (the new look, 05/12/2026: the
+-- line was beside the title until then). What comes next sits under the line (Below).
 local function SectionTitle(page, after, text)
-  local label = Text(page, 13, C.text, nil, ns.DISPLAY_FONT)
+  local label = Text(page, 14, C.text, nil, ns.DISPLAY_FONT)
   label:SetWidth(CONTENT_WIDTH)
   label:SetWordWrap(false)
   label:SetText(text)
@@ -177,23 +205,9 @@ local function SectionTitle(page, after, text)
   local rule = page:CreateTexture(nil, "BORDER")
   rule:SetColorTexture(unpack(DIVIDER))
   rule:SetHeight(1)
-  local placedAt
-  local function Fit()
-    local width = math.floor((label:GetStringWidth() or 0) + 0.5)
-    rule:SetShown(width > 0)
-    if width == placedAt then return end
-    placedAt = width
-    rule:ClearAllPoints()
-    rule:SetPoint("LEFT", label, "LEFT", width + 12, -1)
-    if label.ruleEnd then
-      rule:SetPoint("RIGHT", label.ruleEnd, "LEFT", -12, -1)
-    else
-      rule:SetPoint("RIGHT", label, "RIGHT", 0, -1)
-    end
-  end
-  label.FitRule = function() placedAt = nil Fit() end
-  Fit()
-  sizers[#sizers + 1] = Fit
+  rule:SetPoint("TOPLEFT", label, "BOTTOMLEFT", 0, -6)
+  rule:SetPoint("TOPRIGHT", label, "BOTTOMRIGHT", 0, -6)
+  label.FitRule = function() end
   return label
 end
 
@@ -530,9 +544,12 @@ local function SizeSlider(page, after, key, labelText, range)
     if preview then ns.ReleaseArrowPreview() end
   end)
   slider:SetScript("OnMouseWheel", function(self, delta)
-    -- Scrolling the page past the bar keeps scrolling it; the wheel only changes the size
-    -- once the page has been still for a moment.
-    if PageWheel(delta, true) then return end
+    -- The wheel changes the value only with Shift held (05/12/2026, the user); without it, it
+    -- scrolls the page as anywhere else.
+    if not (IsShiftKeyDown and IsShiftKeyDown()) then
+      PageWheel(delta)
+      return
+    end
     self:SetValue(math.max(low, math.min(high, self:GetValue() + delta * step)))
   end)
   slider:SetScript("OnEnter", function() valueText:SetTextColor(unpack(C.text)) end)
@@ -817,13 +834,9 @@ end)
 
 local TAB_ORDER = {
   { key = "guides", label = L.TAB_GUIDES },
-  { key = "window", label = L.TAB_WINDOW },
-  { key = "navigation", label = L.TAB_NAVIGATION },
-  { key = "travel", label = L.TAB_TRAVEL },
+  { key = "window", label = L.TAB_STYLE }, -- (with what was "Arrow and maps", 05/12/2026)
   { key = "quests", label = L.TAB_QUESTS },
   { key = "vendor", label = L.TAB_VENDOR },
-  { key = "auction", label = L.TAB_AUCTION },
-  { key = "items", label = L.TAB_ITEMS },
   { key = "gear", label = L.TAB_GEAR }, -- (built by GearPanel.lua, 20/11/2026)
   { key = "talents", label = L.TAB_CLASS },
   { key = "help", label = L.TAB_HELP },
@@ -831,16 +844,21 @@ local TAB_ORDER = {
 
 for i, entry in ipairs(TAB_ORDER) do
   local tab = CreateFrame("Button", nil, panel)
-  tab:SetSize(SIDEBAR - 20, TAB_HEIGHT)
-  tab:SetPoint("TOPLEFT", 10, -HEADER - 10 - (i - 1) * (TAB_HEIGHT + TAB_GAP))
-  tab.background = ns.RoundedRect(tab, 3, C.none)
+  -- (the new look, 05/12/2026: rows across the whole sidebar, the chosen one lighter with a
+  -- silver edge on the left)
+  tab:SetSize(SIDEBAR - 1, TAB_HEIGHT)
+  tab:SetPoint("TOPLEFT", 1, -HEADER - 8 - (i - 1) * (TAB_HEIGHT + TAB_GAP))
+  local fill = tab:CreateTexture(nil, "BACKGROUND")
+  fill:SetAllPoints()
+  tab.background = { SetColor = function(_, r, g, b, a) fill:SetColorTexture(r, g, b, a or 1) end }
   tab.bar = tab:CreateTexture(nil, "ARTWORK")
   tab.bar:SetColorTexture(unpack(C.accent))
-  tab.bar:SetSize(3, TAB_HEIGHT - 14)
-  tab.bar:SetPoint("LEFT", 0, 0)
+  tab.bar:SetWidth(2)
+  tab.bar:SetPoint("TOPLEFT", 0, 0)
+  tab.bar:SetPoint("BOTTOMLEFT", 0, 0)
   tab.text = Text(tab, 13, C.dim)
   tab.text:SetJustifyV("MIDDLE")
-  tab.text:SetPoint("LEFT", 14, 0)
+  tab.text:SetPoint("LEFT", 16, 0)
   tab.text:SetText(entry.label)
   tab:SetScript("OnEnter", function(self)
     if currentTab == entry.key then return end
@@ -860,7 +878,7 @@ end
 -- The grip in the bottom-right corner, six dots like the guide window's: drag it sideways for a
 -- wider panel (the Professions of the Guides tab fit more columns side by side). The left side
 -- stays put; the width is kept in ui.settings.width. Hidden while "lock frames" is on.
-local MAX_PANEL_WIDTH = 1100
+local MAX_PANEL_WIDTH = 1060 -- (times BASE_SCALE on the screen)
 local panelWidth = WIDTH
 local OnPanelResized -- (set below the Guides tab)
 local function ApplyPanelWidth(w)
@@ -927,17 +945,9 @@ end
 local guidesPage = pages.guides
 local guidesTop = PageTitle(guidesPage, L.GUIDES_TITLE, L.GUIDES_SUBTITLE)
 
-local autoSwitch = Switch(guidesPage, guidesTop, L.GUIDES_AUTO,
-  function() return ns.GetChosenGuide() == nil end,
-  function(on)
-    if on then
-      ns.ChooseGuide(nil)
-    else
-      -- Keep showing the guide you are on, now picked by hand.
-      local guide = ns.current.guide or ns.GetGuideList()[1]
-      ns.ChooseGuide(guide and guide.id)
-    end
-  end)
+-- ("Follow the zone I'm in" left on 05/12/2026, the user: the guide you are on stays until you
+-- pick another or it ends; ns.SelectGuide)
+local autoSwitch = guidesTop
 
 -- Kind filter: Leveling / Dungeons / Class / Professions / Your pace, as words with a silver line
 -- under the chosen one, sitting on a hairline across the page (like tabs); white under the mouse.
@@ -950,76 +960,44 @@ local KINDS = {
   { key = "extra", label = L.KIND_EXTRAS },
   -- (03/12/2026: one guide per faction, Guides/Reputations.lua)
   { key = "reputation", label = L.KIND_REPUTATION },
-  { key = "where", label = L.KIND_WHERE },
-  { key = "progress", label = L.KIND_PROGRESS },
 }
-local cardKind = "zone"
-local chips = {}
+-- (05/12/2026, the user: "deixe os guias para serem selecionados em uma lista vertical e ao
+-- selecionar ele criar um breadcrumb"): the kinds are a list of their own, one row each with
+-- what it holds; a click opens that kind's guides, with "Guides › Dungeons" on top, where a
+-- click on "Guides" goes back to the kinds. cardKind nil = the list of kinds.
+local cardKind
+local crumb = {} -- the breadcrumb's pieces, the kinds' view and its rows
 local RefreshGuides
 local chipRow = CreateFrame("Frame", nil, guidesPage)
 chipRow:SetSize(CONTENT_WIDTH, 26)
 Below(chipRow, guidesPage, autoSwitch, 8)
-local previousChip
-for _, kind in ipairs(KINDS) do
-  local chip = CreateFrame("Button", nil, chipRow)
-  chip:SetHeight(26)
-  chip.label = kind.label
-  chip.text = Text(chip, 12, C.dim)
-  chip.text:SetJustifyV("MIDDLE")
-  chip.text:SetPoint("LEFT", 0, 3)
-  chip.text:SetText(kind.label)
-  chip.line = chip:CreateTexture(nil, "ARTWORK")
-  chip.line:SetColorTexture(unpack(C.accent))
-  chip.line:SetHeight(2)
-  chip.line:SetPoint("BOTTOMLEFT", 0, 0)
-  chip.line:SetPoint("BOTTOMRIGHT", 0, 0)
-  chip:SetWidth(#kind.label * 8) -- a first guess; the real width is set when the panel shows
-  if previousChip then
-    chip:SetPoint("LEFT", previousChip, "RIGHT", 22, 0)
-  else
-    chip:SetPoint("LEFT", chipRow, "LEFT", 0, 0)
-  end
-  previousChip = chip
-  chip:SetScript("OnClick", function()
-    cardKind = kind.key
+do
+  local root = CreateFrame("Button", nil, chipRow)
+  root:SetHeight(26)
+  root:SetPoint("LEFT", 0, 0)
+  root.text = Text(root, 13, C.text, nil, ns.DISPLAY_FONT)
+  root.text:SetJustifyV("MIDDLE")
+  root.text:SetPoint("LEFT", 0, 1)
+  root.text:SetText(L.TAB_GUIDES)
+  root:SetScript("OnEnter", function(self) if cardKind then self.text:SetTextColor(unpack(C.text)) end end)
+  root:SetScript("OnLeave", function(self) self.text:SetTextColor(unpack(cardKind and C.dim or C.text)) end)
+  root:SetScript("OnClick", function()
+    if not cardKind then return end
+    cardKind = nil
     RefreshGuides()
   end)
-  chip:SetScript("OnEnter", function(self) self.text:SetTextColor(unpack(C.text)) end)
-  chip:SetScript("OnLeave", function(self)
-    self.text:SetTextColor(unpack(kind.key == cardKind and C.text or C.dim))
-  end)
-  chips[kind.key] = chip
+  local arrow = chipRow:CreateTexture(nil, "ARTWORK")
+  arrow:SetTexture(ns.MEDIA .. "chevron")
+  arrow:SetSize(9, 9)
+  arrow:SetPoint("LEFT", root, "RIGHT", 8, 1)
+  arrow:SetVertexColor(unpack(C.muted))
+  local here = Text(chipRow, 13, C.text, nil, ns.DISPLAY_FONT)
+  here:SetJustifyV("MIDDLE")
+  here:SetPoint("LEFT", arrow, "RIGHT", 8, 0)
+  crumb.root, crumb.arrow, crumb.here = root, arrow, here
 end
 
--- The kind words take the width of their text once the font can be measured, and as much room
--- between them as the panel's width leaves (22 at most): with seven of them since 18/11/2026,
--- "Seu ritmo" ran past the panel's edge at its narrowest. Below 10 between them, a point smaller.
-local function LayoutChips()
-  local left, right = chipRow:GetLeft(), guidesPage:GetRight()
-  local room = (left and right and right - left > 100) and right - left or CONTENT_WIDTH
-  local gap
-  -- (eight kinds since 03/12/2026, with Reputação: down to 10 points when 11 doesn't fit)
-  for _, size in ipairs({ 12, 11, 10 }) do
-    local total = 0
-    for _, kind in ipairs(KINDS) do
-      local chip = chips[kind.key]
-      ns.SetFont(chip.text, ns.FONT, size, "")
-      local width = chip.text:GetStringWidth()
-      if not (width and width > 0) then return end
-      chip:SetWidth(width + 2)
-      total = total + width + 2
-    end
-    gap = math.min(22, (room - total) / (#KINDS - 1))
-    if gap >= 10 then break end
-  end
-  local previous
-  for _, kind in ipairs(KINDS) do
-    local chip = chips[kind.key]
-    if previous then chip:SetPoint("LEFT", previous, "RIGHT", math.max(4, math.floor(gap)), 0) end
-    previous = chip
-  end
-end
-
+-- The line under the breadcrumb, and the list area under it.
 -- The list, like a guide's table of contents: one line per segment, in the order you play
 -- them (first the early zones, each race's own way, by level; then the route, with its
 -- dungeons in between), "Wetlands (24-25)". A tick on the ones you finished; the one you
@@ -1269,20 +1247,42 @@ local profFooter = Note(profContent, nil, L.PROF_NOTE)
 
 local RefreshProfessions
 local profCards = {}
+-- (05/12/2026, the user: "melhorar a disposição"): each profession is a card, its name and skill on
+-- top with a bar of how far it is, what to do now with the label lit, and the guide's buttons at
+-- its bottom.
+local PROF_PAD = 14
 for i = 1, PROF_MAX do
   local card = {}
-  card.title = Text(profContent, 13, C.text, nil, ns.DISPLAY_FONT)
-  card.body = Text(profContent, 11, C.dim)
-  card.body:SetSpacing(3)
+  card.frame = CreateFrame("Frame", nil, profContent)
+  card.frame:SetSize(PROF_MIN_COLUMN, 60)
+  ns.EdgedRect(card.frame, 6, C.card)
+  card.title = Text(card.frame, 14, C.text, nil, ns.DISPLAY_FONT)
+  card.title:SetWordWrap(false)
+  card.title:SetPoint("TOPLEFT", PROF_PAD, -PROF_PAD)
+  card.rank = Text(card.frame, 12, C.dim)
+  card.rank:SetJustifyH("RIGHT")
+  card.rank:SetPoint("TOPRIGHT", -PROF_PAD, -PROF_PAD - 1)
+  card.track = card.frame:CreateTexture(nil, "ARTWORK")
+  card.track:SetColorTexture(unpack(C.track))
+  card.track:SetHeight(3)
+  card.track:SetPoint("TOPLEFT", PROF_PAD, -PROF_PAD - 24)
+  card.track:SetPoint("TOPRIGHT", -PROF_PAD, -PROF_PAD - 24)
+  card.fill = card.frame:CreateTexture(nil, "ARTWORK", nil, 1)
+  card.fill:SetColorTexture(unpack(C.accent))
+  card.fill:SetHeight(3)
+  card.fill:SetPoint("TOPLEFT", card.track, "TOPLEFT")
+  card.body = Text(card.frame, 11, C.dim)
+  card.body:SetSpacing(4)
+  card.body:SetPoint("TOPLEFT", card.track, "BOTTOMLEFT", 0, -10)
   card.links = {}
   -- What the guide can take you to, as rows you can tell are buttons (13/11/2026, the user:
   -- underlined links "não dá para identificar que é um guia para a pessoa clicar"): a dark
   -- row with an icon for what it is, the text, and a chevron; lighter under the mouse. The trip
   -- you are on has the silver bar on its left, like the guide you follow in the list.
   for k = 1, PROF_LINKS do
-    local button = CreateFrame("Button", nil, profContent)
+    local button = CreateFrame("Button", nil, card.frame)
     button:SetHeight(PROF_ROW)
-    button.background = ns.RoundedRect(button, 3, C.card)
+    button.background = ns.RoundedRect(button, 4, C.window)
     button.bar = button:CreateTexture(nil, "ARTWORK")
     button.bar:SetColorTexture(unpack(C.accent))
     button.bar:SetSize(2, PROF_ROW - 8)
@@ -1312,7 +1312,7 @@ for i = 1, PROF_MAX do
       end
     end)
     button:SetScript("OnLeave", function(self)
-      self.background:SetColor(unpack(C.card))
+      self.background:SetColor(unpack(C.window))
       self.go:SetVertexColor(unpack(C.dim))
       GameTooltip:Hide()
     end)
@@ -1340,6 +1340,7 @@ end
 -- be zero while the font loads: 13/11/2026, the user's print had the cards over each other).
 local profColumnEnds = {} -- { frame, x } per column, from the last layout
 local function PlaceProfFooter(count)
+  for _, card in ipairs(profCards) do if card.Fit then card.Fit() end end
   profFooter:ClearAllPoints()
   if count == 0 then
     profFooter:SetPoint("TOPLEFT", profEmpty, "BOTTOMLEFT", 0, -16)
@@ -1382,47 +1383,77 @@ RefreshProfessions = function()
     if p then
       local column = (i - 1) % columns
       local x = column * (columnWidth + PROF_GAP)
-      card.title:SetWidth(columnWidth)
-      -- "Mining 87/150": the rank a step quieter than the name
-      local name, rank = tostring(p.title or ""):match("^(.-)%s+(%d+/%d+)$")
-      card.title:SetText(name and (name .. " " .. DIM_CODE .. rank .. "|r") or p.title)
-      card.title:ClearAllPoints()
+      local inner = columnWidth - 2 * PROF_PAD
+      card.frame:SetWidth(columnWidth)
+      card.frame:ClearAllPoints()
       local above = profColumnEnds[column]
       if above then
-        card.title:SetPoint("TOPLEFT", above.frame, "BOTTOMLEFT", 0, -20)
+        card.frame:SetPoint("TOPLEFT", above.frame, "BOTTOMLEFT", 0, -PROF_GAP + 8)
       else
-        card.title:SetPoint("TOPLEFT", profSwitch2, "BOTTOMLEFT", x, -16)
+        card.frame:SetPoint("TOPLEFT", profSwitch2, "BOTTOMLEFT", x, -16)
       end
-      card.title:Show()
-      card.body:SetWidth(columnWidth)
-      card.body:SetText(table.concat(p.lines, "\n"))
+      -- "Mining 87/150": the name on the left, the skill on the right with its bar under them
+      local name, have, cap = tostring(p.title or ""):match("^(.-)%s+(%d+)/(%d+)$")
+      card.title:SetText(name or p.title)
+      card.title:SetWidth(inner - 70)
+      card.rank:SetText(have and (have .. "/" .. cap) or "")
+      local fraction = have and math.min(1, tonumber(have) / math.max(1, tonumber(cap))) or 0
+      card.track:SetShown(have ~= nil)
+      card.fill:SetShown(have ~= nil and fraction > 0)
+      card.fill:SetWidth(math.max(1, inner * fraction))
+      card.fill:SetColorTexture(unpack(fraction >= 1 and C.done or C.accent))
+      -- each line's label ("Now:", "To level now:") lit, the rest quieter
+      local body = {}
+      for _, line in ipairs(p.lines or {}) do
+        local label, rest = line:match("^([^:]+:)(.*)$")
+        local lit = ("|cff%02x%02x%02x"):format(C.text[1] * 255, C.text[2] * 255, C.text[3] * 255)
+        body[#body + 1] = label and (lit .. label .. "|r" .. rest) or line
+      end
+      card.body:SetWidth(inner)
       card.body:ClearAllPoints()
-      card.body:SetPoint("TOPLEFT", card.title, "BOTTOMLEFT", 0, -5)
-      card.body:Show()
-      local after = card.body
+      if have then
+        card.body:SetPoint("TOPLEFT", card.track, "BOTTOMLEFT", 0, -10)
+      else
+        card.body:SetPoint("TOPLEFT", card.title, "BOTTOMLEFT", 0, -8) -- (no skill: no bar)
+      end
+      local hasBar = have ~= nil
+      card.body:SetText(table.concat(body, "\n"))
+      local after, afterGap = card.body, 12
       for k, button in ipairs(card.links) do
         local action = p.actions and p.actions[k]
         button.action = action
         if action then
-          button:SetWidth(columnWidth)
-          button.text:SetWidth(columnWidth - LABEL_X - 24)
+          button:SetWidth(inner)
+          button.text:SetWidth(inner - LABEL_X - 24)
           button.text:SetText(action.text)
           local on = action.stop or action.guideStop
           button.icon:SetTexture(ns.MEDIA .. (on and "ring" or "list"))
           button.icon:SetVertexColor(unpack(on and C.text or C.accent))
           button.bar:SetShown(on or false)
           button:ClearAllPoints()
-          button:SetPoint("TOPLEFT", after, "BOTTOMLEFT", 0, k == 1 and -8 or -4)
+          button:SetPoint("TOPLEFT", after, "BOTTOMLEFT", 0, -afterGap)
           button:Show()
-          after = button
+          after, afterGap = button, 4
         else
           button:Hide()
         end
       end
-      profColumnEnds[column] = { frame = after, x = x }
+      -- (the card reaches PROF_PAD under its last thing: worked out from the texts' heights, again
+      -- while the font loads, PlaceProfFooter; a frame can't hang from what is inside it)
+      local buttons = 0
+      for _, button in ipairs(card.links) do if button:IsShown() then buttons = buttons + 1 end end
+      function card.Fit()
+        local body = card.body:GetStringHeight() or 0
+        local height = PROF_PAD + (hasBar and 37 or 26) + body + PROF_PAD
+        if buttons > 0 then height = height + 12 + buttons * PROF_ROW + (buttons - 1) * 4 end
+        card.frame:SetHeight(math.ceil(height))
+      end
+      card.Fit()
+      card.frame:Show()
+      profColumnEnds[column] = { frame = card.frame, x = x }
     else
-      card.title:Hide()
-      card.body:Hide()
+      card.frame:Hide()
+      card.Fit = nil
       for _, button in ipairs(card.links) do button:Hide() end
     end
   end
@@ -1494,17 +1525,106 @@ do
   end
 end
 
+-- The kinds of guide, one row each (cardKind nil): its mark, its name and what it holds, and on
+-- the right how many guides it has, or that the guide you follow is one of them.
+do
+  local CAT_ROW, CAT_GAP = 38, 4
+  local ICONS = { zone = "levelup", dungeon = "dungeon", class = "shield", profession = "anvil", extra = "star",
+    reputation = "banner", where = "pin", progress = "check" }
+  local view = CreateFrame("Frame", nil, listArea)
+  view:SetAllPoints(listArea)
+  view:Hide()
+  crumb.view, crumb.rows = view, {}
+  for i, kind in ipairs(KINDS) do
+    local row = CreateFrame("Button", nil, view)
+    row:SetHeight(CAT_ROW)
+    row:SetPoint("TOPLEFT", 0, -(i - 1) * (CAT_ROW + CAT_GAP))
+    row:SetPoint("RIGHT", view, "RIGHT", 0, 0)
+    row.edge = ns.RoundedRect(row, 4, CARD_EDGE)
+    local fill = CreateFrame("Frame", nil, row)
+    fill:SetPoint("TOPLEFT", 1, -1)
+    fill:SetPoint("BOTTOMRIGHT", -1, 1)
+    row.fill = ns.RoundedRect(fill, 3, C.card)
+    local icon = fill:CreateTexture(nil, "ARTWORK")
+    icon:SetTexture(ns.MEDIA .. ICONS[kind.key])
+    icon:SetSize(14, 14)
+    icon:SetPoint("CENTER", fill, "LEFT", MARK_X + 2, 0)
+    icon:SetVertexColor(unpack(C.accent))
+    local name = Text(fill, 13, C.text, nil, ns.DISPLAY_FONT)
+    name:SetPoint("TOPLEFT", LABEL_X + 4, -4)
+    name:SetText(kind.label)
+    local about = Text(fill, 11, C.dim)
+    about:SetWordWrap(false)
+    about:SetPoint("TOPLEFT", name, "BOTTOMLEFT", 0, -1)
+    about:SetText(L["KIND_DESC_" .. kind.key:upper()] or "")
+    local go = fill:CreateTexture(nil, "ARTWORK")
+    go:SetTexture(ns.MEDIA .. "chevron")
+    go:SetSize(10, 10)
+    go:SetPoint("RIGHT", -10, 0)
+    go:SetVertexColor(unpack(C.dim))
+    row.note = Text(fill, 11, C.dim)
+    row.note:SetJustifyH("RIGHT")
+    row.note:SetPoint("RIGHT", go, "LEFT", -10, 0)
+    about:SetPoint("RIGHT", row.note, "LEFT", -14, 0)
+    row:SetScript("OnEnter", function(self)
+      self.edge:SetColor(unpack(CARD_EDGE_HOVER))
+      go:SetVertexColor(unpack(C.accent))
+    end)
+    row:SetScript("OnLeave", function(self)
+      self.edge:SetColor(unpack(CARD_EDGE))
+      go:SetVertexColor(unpack(C.dim))
+    end)
+    row:SetScript("OnClick", function()
+      cardKind = kind.key
+      RefreshGuides()
+    end)
+    row.kind = kind.key
+    crumb.rows[i] = row
+  end
+
+  crumb.Refresh = function()
+    local followed = ns.GuideByID(ns.GetChosenGuide() or (ns.current.guide and ns.current.guide.id))
+    for _, row in ipairs(crumb.rows) do
+      local note = ""
+      if followed and followed.kind == row.kind then
+        note = L.KIND_FOLLOWING
+      elseif row.kind == "zone" or row.kind == "dungeon" or row.kind == "class" or row.kind == "extra"
+        or row.kind == "reputation" then
+        local list = row.kind == "zone" and ns.GetGuideList() or ns.GetGuideList(row.kind)
+        local count = 0
+        for _, guide in ipairs(list) do if guide.kind == row.kind then count = count + 1 end end
+        note = count == 1 and L.KIND_COUNT_ONE or count > 1 and L.KIND_COUNT:format(count) or ""
+      end
+      row.note:SetText(note)
+    end
+  end
+end
+
 local lastKind
 RefreshGuides = function()
-  LayoutChips()
   if cardKind ~= lastKind then
     scroll = nil
     lastKind = cardKind
   end
-  for key, chip in pairs(chips) do
-    local on = key == cardKind
-    chip.line:SetShown(on)
-    chip.text:SetTextColor(unpack(on and C.text or C.dim))
+  -- the breadcrumb: "Guides" alone on the kinds, "Guides › Dungeons" in one of them
+  local label
+  for _, kind in ipairs(KINDS) do if kind.key == cardKind then label = kind.label end end
+  crumb.root.text:SetTextColor(unpack(cardKind and C.dim or C.text))
+  crumb.root:SetWidth(math.max(20, (crumb.root.text:GetStringWidth() or 40) + 2))
+  crumb.arrow:SetShown(cardKind ~= nil)
+  crumb.here:SetText(label or "")
+  crumb.view:SetShown(cardKind == nil)
+  if cardKind == nil then
+    search.box:Hide()
+    search.edit:ClearFocus()
+    search.none:Hide()
+    levelView:Hide()
+    profView:Hide()
+    for _, row in ipairs(rows) do row:Hide() end
+    itemCount, visibleRows = 0, 0
+    crumb.Refresh()
+    UpdateGuidesBar()
+    return
   end
   -- (the search only in Leveling: the lines start under it)
   local searching = cardKind == "zone"
@@ -1642,7 +1762,7 @@ UpdateGuidesBar = function()
 end
 
 local function ListWheel(delta)
-  if cardKind == "progress" then return end
+  if cardKind == "progress" or cardKind == nil then return end
   if cardKind == "profession" then
     ScrollProfessions(profView.offset - delta * SCROLL_STEP)
     return
@@ -1701,7 +1821,7 @@ local function ChoiceGrid(page, after, columns, height, keys, makeCard, chosen, 
   local function Update()
     local key = chosen()
     for cardKey, card in pairs(cards) do
-      card.edge:SetColor(unpack(cardKey == key and C.accent or card.hovered and FIELD_EDGE_HOVER or FIELD_EDGE))
+      card.edge:SetColor(unpack(cardKey == key and C.accent or card.hovered and CARD_EDGE_HOVER or CARD_EDGE))
     end
   end
   for i, key in ipairs(keys) do
@@ -1728,24 +1848,27 @@ end
 local THEME_DOTS = { "accent", "done", "mob", "quest" }
 
 local function ThemeCard(card, key, width, height)
+  -- (the new look, 05/12/2026: every card in the panel's colours, the theme in its dots)
   local palette = ns.ThemePaletteOf(key)
   local inner = CreateFrame("Frame", nil, card)
-  ns.KeepColors(inner)
-  inner:SetPoint("TOPLEFT", 2, -2)
-  inner:SetPoint("BOTTOMRIGHT", -2, 2)
-  ns.RoundedRect(inner, 4, palette.window)
-  local name = Text(inner, 12, palette.text, nil, ns.DISPLAY_FONT)
-  name:SetShadowColor(0, 0, 0, palette.light and 0 or 0.8)
+  inner:SetPoint("TOPLEFT", 1, -1)
+  inner:SetPoint("BOTTOMRIGHT", -1, 1)
+  ns.RoundedRect(inner, 4, C.card)
+  local name = Text(inner, 12, C.text, nil, ns.DISPLAY_FONT)
   name:SetJustifyV("MIDDLE")
   name:SetWordWrap(false)
-  name:SetPoint("LEFT", 10, 0)
-  name:SetWidth(width - 20 - #THEME_DOTS * 13)
+  name:SetPoint("LEFT", 12, 0)
+  name:SetWidth(width - 24 - #THEME_DOTS * 13)
   name:SetText(ns.ThemeName(key))
-  for i, role in ipairs(THEME_DOTS) do
-    local dot = inner:CreateTexture(nil, "ARTWORK")
+  local dots = CreateFrame("Frame", nil, inner)
+  ns.KeepColors(dots)
+  dots:SetAllPoints()
+  local roles = THEME_DOTS
+  for i, role in ipairs(roles) do
+    local dot = dots:CreateTexture(nil, "ARTWORK")
     dot:SetTexture(ns.MEDIA .. "circle")
     dot:SetSize(9, 9)
-    dot:SetPoint("RIGHT", -10 - (#THEME_DOTS - i) * 13, 0)
+    dot:SetPoint("RIGHT", -12 - (#roles - i) * 13, 0)
     dot:SetVertexColor(unpack(palette[role]))
   end
 end
@@ -1757,7 +1880,7 @@ local function ArrowCard(card, key, width, height)
   local fill = CreateFrame("Frame", nil, card)
   fill:SetPoint("TOPLEFT", 1, -1)
   fill:SetPoint("BOTTOMRIGHT", -1, 1)
-  ns.RoundedRect(fill, 4, C.header)
+  ns.RoundedRect(fill, 4, C.card)
   local icon = fill:CreateTexture(nil, "ARTWORK")
   icon:SetTexture(ns.MEDIA .. style.texture)
   icon:SetSize(height - 6, height - 6)
@@ -1785,7 +1908,7 @@ end)
 
 do
   local page = pages.window
-  local last = PageTitle(page, L.TAB_WINDOW, L.WINDOW_SUBTITLE)
+  local last = PageTitle(page, L.TAB_STYLE, L.STYLE_SUBTITLE)
   last = SectionTitle(page, last, L.SECTION_THEME)
   last = Note(page, last, L.OPT_THEME_NOTE)
   last = ChoiceGrid(page, last, 2, 34, ns.THEMES, ThemeCard, ns.CurrentTheme, function(key)
@@ -1799,7 +1922,7 @@ do
     local fill = CreateFrame("Frame", nil, card)
     fill:SetPoint("TOPLEFT", 1, -1)
     fill:SetPoint("BOTTOMRIGHT", -1, 1)
-    ns.RoundedRect(fill, 4, C.header)
+    ns.RoundedRect(fill, 4, C.card)
     local name = Text(fill, 12, C.text)
     ns.FixFont(name, face.display or face.body, 13) -- (its own face, whatever is chosen)
     name:SetWordWrap(false)
@@ -1821,7 +1944,7 @@ do
     local fill = CreateFrame("Frame", nil, card)
     fill:SetPoint("TOPLEFT", 1, -1)
     fill:SetPoint("BOTTOMRIGHT", -1, 1)
-    ns.RoundedRect(fill, 4, C.header)
+    ns.RoundedRect(fill, 4, C.card)
     local name = Text(fill, 12, C.text)
     local face = ns.FONT_FACES[ns.GetSetting("font")] or ns.FONT_FACES.opensans
     ns.FixFont(name, face.body, 12, ns.FONT_OUTLINES[key])
@@ -1837,7 +1960,6 @@ do
   last = SettingSwitch(page, last, "showZoneBar", L.OPT_SHOW_ZONE_BAR)
   last = SettingSwitch(page, last, "showLevelBar", L.OPT_SHOW_LEVEL_BAR)
   last = SettingSwitch(page, last, "showPace", L.OPT_SHOW_PACE)
-  last = SettingSwitch(page, last, "animations", L.OPT_ANIMATIONS)
   -- The guide window's opacity (UI.lua), and whether the mouse over it brings it back whole.
   last = SectionTitle(page, last, L.SECTION_OPACITY)
   last = Note(page, last, L.OPT_WINDOW_ALPHA_NOTE)
@@ -1846,23 +1968,18 @@ do
   last = SettingSwitch(page, last, "windowAlphaHover", L.OPT_WINDOW_ALPHA_HOVER)
   last = SectionTitle(page, last, L.SECTION_POSITION)
   last = SettingSwitch(page, last, "lockFrames", L.OPT_LOCK_FRAMES)
-  last = SectionTitle(page, last, L.SECTION_EXTRAS)
-  SettingSwitch(page, last, "showMinimapButton", L.OPT_MINIMAP_BUTTON)
+  page.tail = last -- (the minimap button is always shown since 05/12/2026: no section for it)
 end
 
--- Arrow and maps tab ("navigation") -----------------------------------------------------
+-- The arrow and the maps (their own tab, "navigation", until 05/12/2026): the rest of the same page.
 
 do
-  local page = pages.navigation
-  local last = PageTitle(page, L.TAB_NAVIGATION, L.NAVIGATION_SUBTITLE)
-  last = SectionTitle(page, last, L.SECTION_ARROW)
+  local page = pages.window
+  local last = SectionTitle(page, page.tail, L.SECTION_ARROW)
   last = SettingSwitch(page, last, "showArrow", L.OPT_SHOW_ARROW)
   -- In the guide window, under its title bar (Arrow.lua).
   last = SettingSwitch(page, last, "arrowDocked", L.OPT_ARROW_DOCKED)
-  last = Note(page, last, L.OPT_ARROW_DOCKED_NOTE)
-  last = SettingSwitch(page, last, "showDistance", L.OPT_SHOW_DISTANCE)
   last = SettingSwitch(page, last, "arrowTime", L.OPT_ARROW_TIME)
-  last = SettingSwitch(page, last, "useMeters", L.OPT_USE_METERS)
   last = SectionTitle(page, last, L.SECTION_ARROW_STYLE)
   last = Note(page, last, L.OPT_ARROW_STYLE_NOTE)
   last = ChoiceGrid(page, last, 2, 50, ns.ARROW_STYLES, ArrowCard, function()
@@ -1883,8 +2000,6 @@ do
   last = SizeSlider(page, last, "arrowDistanceSize", L.OPT_DISTANCE_SIZE)
   last = SizeSlider(page, last, "arrowTextSize", L.OPT_TEXT_SIZE)
   last = SectionTitle(page, last, L.SECTION_MAPS)
-  last = SettingSwitch(page, last, "minimapPin", L.OPT_MINIMAP_PIN)
-  last = SettingSwitch(page, last, "mapPin", L.OPT_MAP_PIN)
   last = SettingSwitch(page, last, "questMap", L.OPT_QUEST_MAP)
   last = SettingSwitch(page, last, "nameplateIcons", L.OPT_NAMEPLATE_ICONS)
   -- A gathering route's line on the maps (Markers.lua): its colour and thickness (28/11/2026).
@@ -1895,7 +2010,7 @@ do
     ns.KeepColors(fill)
     fill:SetPoint("TOPLEFT", 1, -1)
     fill:SetPoint("BOTTOMRIGHT", -1, 1)
-    ns.RoundedRect(fill, 4, C.header)
+    ns.RoundedRect(fill, 4, C.card)
     local color = ns.ROUTE_LINE_COLORS[key]
     local swatch = fill:CreateTexture(nil, "ARTWORK")
     swatch:SetTexture(ns.MEDIA .. "circle")
@@ -1912,29 +2027,6 @@ do
     { ns.ROUTE_LINE_WIDTH_MIN, ns.ROUTE_LINE_WIDTH_MAX, ns.ROUTE_LINE_WIDTH_STEP, 100 })
 end
 
--- Travel tab --------------------------------------------------------------------------
--- How the guide takes you from one place to another: the paths on foot, the shortcuts the
--- planner may use (Travel.lua) and the flights.
-
-do
-  local page = pages.travel
-  local last = PageTitle(page, L.TAB_TRAVEL, L.TRAVEL_SUBTITLE)
-  last = SectionTitle(page, last, L.SECTION_WAYS)
-  -- Trails, passes and cave mouths instead of the straight line (Paths.lua).
-  last = SettingSwitch(page, last, "walkPaths", L.OPT_WALK_PATHS)
-  last = Note(page, last, L.OPT_WALK_PATHS_NOTE)
-  -- Class teleports in the way (mage, druid, shaman; Travel.lua).
-  last = SettingSwitch(page, last, "classTeleports", L.OPT_CLASS_TELEPORTS)
-  -- Death as a shortcut in the way to a far stop (Travel.lua).
-  last = SettingSwitch(page, last, "deathSkip", L.OPT_DEATH_SKIP)
-  last = Note(page, last, L.OPT_DEATH_SKIP_NOTE)
-  last = SectionTitle(page, last, L.SECTION_FLIGHTS)
-  -- Taking the guide's flight by itself (FlightMap.lua; off by default).
-  last = SettingSwitch(page, last, "autoFly", L.OPT_AUTO_FLY)
-  last = Note(page, last, L.OPT_AUTO_FLY_NOTE)
-  SettingSwitch(page, last, "triviaFlights", L.OPT_TRIVIA_FLIGHTS)
-end
-
 -- Quests tab ------------------------------------------------------------------------
 
 do
@@ -1947,16 +2039,10 @@ do
   -- next switch, now that a note sits under the words of the switch above it)
   last = Note(page, last, L.OPT_SHIFT_NOTE)
   last = SettingSwitch(page, last, "selectQuest", L.OPT_SELECT_QUEST)
-  last = SectionTitle(page, last, L.SECTION_ROUTE)
-  last = SettingSwitch(page, last, "routeDungeons", L.OPT_ROUTE_DUNGEONS)
-  last = Note(page, last, L.OPT_ROUTE_DUNGEONS_NOTE)
-  last = SettingSwitch(page, last, "showSuggestions", L.OPT_SHOW_SUGGESTIONS)
-  -- A quest too early for your level waits while the visit has something else (Guide.lua).
-  last = SettingSwitch(page, last, "holdEarly", L.OPT_HOLD_EARLY)
-  last = Note(page, last, L.OPT_HOLD_EARLY_NOTE)
-  -- How hard each quest is, under its line in the stop (UI.lua).
-  last = SettingSwitch(page, last, "questDifficulty", L.OPT_QUEST_DIFFICULTY)
-  last = Note(page, last, L.OPT_QUEST_DIFFICULTY_NOTE)
+  -- Taking the guide's flight by itself (FlightMap.lua; off by default). Here since 05/12/2026
+  -- (the user): the Travel tab had only this left, and went.
+  last = SettingSwitch(page, last, "autoFly", L.OPT_AUTO_FLY)
+  last = Note(page, last, L.OPT_AUTO_FLY_NOTE)
   -- The buttons beside the window (Buttons.lua): what the note says is about both.
   last = SectionTitle(page, last, L.SECTION_BUTTONS)
   last = Note(page, last, L.OPT_BUTTONS_NOTE)
@@ -1994,39 +2080,13 @@ do
   last = SectionTitle(page, last, L.SECTION_BAGS)
   last = SettingSwitch(page, last, "keepQuestItems", L.OPT_KEEP_QUEST_ITEMS)
   last = Note(page, last, L.OPT_KEEP_QUEST_ITEMS_NOTE)
-  last = SettingSwitch(page, last, "bagWarning", L.OPT_BAG_WARNING)
-  last = SettingSwitch(page, last, "leftoverItems", L.OPT_LEFTOVER_ITEMS)
   -- Full bags (Bags.lua, 22/11/2026).
-  last = SettingSwitch(page, last, "autoDeleteJunk", L.OPT_AUTO_DELETE_JUNK)
-  last = Note(page, last, L.OPT_AUTO_DELETE_JUNK_NOTE)
   last = SettingSwitch(page, last, "openContainers", L.OPT_OPEN_CONTAINERS)
   last = Note(page, last, L.OPT_OPEN_CONTAINERS_NOTE)
   last = SettingSwitch(page, last, "sortAmmo", L.OPT_SORT_AMMO)
   last = SectionTitle(page, last, L.SECTION_ON_WAY)
   last = SettingSwitch(page, last, "vendorOnWay", L.OPT_VENDOR_ON_WAY)
   Note(page, last, L.OPT_VENDOR_ON_WAY_NOTE)
-end
-
--- Auction house tab (15/11/2026, the player: "uma aba de opções só do leilão"; the switch was at
--- the end of Vendor and bags) ------------------------------------------------------------
--- The flips beside the auction house (Auction.lua, AuctionPanel.lua), how they work in short, and
--- the profession guide's shopping list there (CraftPlan.lua; the same switch as in Guides >
--- Professions).
-
-do
-  local page = pages.auction
-  local last = PageTitle(page, L.TAB_AUCTION, L.AUCTION_SUBTITLE)
-  last = SectionTitle(page, last, L.SECTION_FLIPS)
-  last = SettingSwitch(page, last, "auctionFlip", L.OPT_AUCTION_FLIP)
-  last = Note(page, last, L.OPT_AUCTION_FLIP_NOTE)
-  last = SectionTitle(page, last, L.SECTION_AUCTION_HOW)
-  last = Note(page, last, L.AUCTION_HOW_READ)
-  last = Note(page, last, L.AUCTION_HOW_TABS)
-  last = Note(page, last, L.AUCTION_HOW_BUY)
-  last = Note(page, last, L.AUCTION_HOW_BOOK)
-  last = SectionTitle(page, last, L.SECTION_AUCTION_SHOP)
-  last = SettingSwitch(page, last, "craftShopping", L.OPT_CRAFT_SHOPPING)
-  Note(page, last, L.OPT_CRAFT_SHOPPING_AUCTION_NOTE)
 end
 
 -- Class tab ("talents") ---------------------------------------------------------------
@@ -2180,321 +2240,6 @@ do
   end
 end
 
--- Items tab ---------------------------------------------------------------------------
--- The switch and how items are weighed for your spec (ItemScore.lua): what one point of each
--- stat is worth, and beside it what 1% (crit, hit...) or one point of weapon DPS is worth.
--- The ones that count most first. A click on a weight changes it: your weights, kept for the
--- account by class and spec, with a thin silver line beside each one you changed and a link
--- back to the spec's. The stats without weight show on demand, to weigh one of them too.
--- Below: a weight scale as text to paste, and the weights that count now to copy.
-
-do
-  local page = pages.items
-  local last = PageTitle(page, L.TAB_ITEMS, L.ITEMS_SUBTITLE)
-  last = SettingSwitch(page, last, "itemAdvisor", L.OPT_ITEM_ADVISOR)
-  local weightsTitle = SectionTitle(page, last, L.SECTION_ITEM_WEIGHTS)
-  local status = Note(page, weightsTitle, "")
-
-  local WEIGHT_ROW = 20
-  local MAX_ROWS = 24 -- every stat the score knows fits, when they all show
-  local COLUMN = math.floor(CONTENT_WIDTH / 2) - 12
-  local VALUE_WIDTH = 44 -- the weight's box; the box to type in is a little wider
-  local EDIT_WIDTH = 56
-  -- Per 1% or per point of weapon DPS; the rest is per point.
-  local PER = { crit = true, hit = true, haste = true, expertise = true, dodge = true, parry = true,
-    block = true, dps = true, rangedDps = true, wandDps = true }
-
-  local RefreshWeights, AfterChange
-  local showAll = false -- the stats without weight too (until the next /reload)
-  local editing -- the row whose weight is being typed
-
-  -- "0,35", "0,015": up to three decimals, in your language.
-  local function Weight(value)
-    local text = ("%.3f"):format(value):gsub("0+$", ""):gsub("%.$", "")
-    if L.DECIMAL_SEPARATOR ~= "." then text = text:gsub("%.", L.DECIMAL_SEPARATOR) end
-    return text
-  end
-
-  -- What was typed, with a comma or a point; nil when it isn't a weight.
-  local function ParseWeight(text)
-    local value = tonumber((tostring(text or ""):gsub(",", ".")))
-    if not value or value < 0 then return nil end
-    return value
-  end
-
-  local resetLink = SectionLink(weightsTitle, L.ITEM_WEIGHTS_RESET, function()
-    ns.ResetItemWeights()
-    AfterChange()
-  end)
-  resetLink:Hide()
-
-  -- The box you type a weight in, over the number clicked.
-  local edit = CreateFrame("EditBox", nil, page)
-  edit:SetSize(EDIT_WIDTH, WEIGHT_ROW)
-  edit:SetFrameLevel(page:GetFrameLevel() + 5) -- above the rows
-  edit:SetAutoFocus(false)
-  ns.SetFont(edit, ns.FONT, 11, "")
-  edit:SetTextColor(unpack(C.text))
-  edit:SetShadowColor(0, 0, 0, 0.8)
-  edit:SetShadowOffset(1, -1)
-  edit:SetJustifyH("RIGHT")
-  edit:SetTextInsets(6, 6, 0, 0)
-  edit:SetMaxLetters(7)
-  ns.RoundedRect(edit, 3, C.header)
-  local editLine = edit:CreateTexture(nil, "ARTWORK") -- a silver line under it: typing here
-  editLine:SetColorTexture(unpack(C.accent))
-  editLine:SetHeight(1)
-  editLine:SetPoint("BOTTOMLEFT", 3, 0)
-  editLine:SetPoint("BOTTOMRIGHT", -3, 0)
-  edit:Hide()
-
-  local function StopEdit(keep)
-    local row = editing
-    if not row then return end
-    editing = nil
-    local value = keep and ParseWeight(edit:GetText())
-    edit:ClearFocus()
-    edit:Hide()
-    row.box:Show()
-    if value then
-      ns.SetItemWeight(row.stat, value)
-      AfterChange()
-    end
-  end
-
-  local function StartEdit(row)
-    if not row.stat or editing == row then return end
-    StopEdit(false)
-    editing = row
-    GameTooltip:Hide()
-    row.box:Hide()
-    edit:ClearAllPoints()
-    edit:SetPoint("RIGHT", row, "RIGHT", 0, 0)
-    edit:SetText(Weight(row.weight))
-    edit:Show()
-    edit:SetFocus()
-    edit:HighlightText()
-  end
-
-  edit:SetScript("OnEnterPressed", function() StopEdit(true) end)
-  edit:SetScript("OnEscapePressed", function() StopEdit(false) end)
-  edit:SetScript("OnEditFocusLost", function() StopEdit(false) end)
-  edit:SetScript("OnHide", function() StopEdit(false) end)
-  -- Digits and one decimal separator (a comma or a point) only.
-  edit:SetScript("OnTextChanged", function(self, userInput)
-    if not userInput then return end
-    local text = self:GetText()
-    local clean = text:gsub("[^%d%.,]", "")
-    local head, tail = clean:match("^([^%.,]*[%.,])(.*)$")
-    if head then clean = head .. tail:gsub("[%.,]", "") end
-    if clean ~= text then self:SetText(clean) end
-  end)
-
-  -- One stat: the name, then its weight in a box that lights up under the mouse. The whole row
-  -- is the click.
-  local function NewRow(header, i)
-    local row = CreateFrame("Button", nil, page)
-    row:SetSize(COLUMN, WEIGHT_ROW)
-    row:SetPoint("TOPLEFT", header, "BOTTOMLEFT", 0, -4 - (i - 1) * WEIGHT_ROW)
-    row.mark = row:CreateTexture(nil, "ARTWORK") -- you changed it
-    row.mark:SetColorTexture(unpack(C.accent))
-    row.mark:SetSize(2, WEIGHT_ROW - 8)
-    row.mark:SetPoint("RIGHT", row, "LEFT", -6, 0)
-    row.name = Text(row, 11, C.dim)
-    row.name:SetJustifyV("MIDDLE")
-    row.name:SetWordWrap(false)
-    row.name:SetWidth(COLUMN - VALUE_WIDTH - 4)
-    row.name:SetPoint("LEFT", 0, 0)
-    row.box = CreateFrame("Frame", nil, row)
-    row.box:SetSize(VALUE_WIDTH, WEIGHT_ROW - 2)
-    row.box:SetPoint("RIGHT", 0, 0)
-    row.box.look = ns.RoundedRect(row.box, 3, C.none)
-    row.value = Text(row.box, 11, C.text)
-    row.value:SetJustifyH("RIGHT")
-    row.value:SetJustifyV("MIDDLE")
-    row.value:SetPoint("RIGHT", -6, 0)
-    row:SetScript("OnEnter", function(self)
-      self.box.look:SetColor(unpack(C.hover))
-      self.name:SetTextColor(unpack(C.text))
-      -- A weight you changed: what the spec's was.
-      if self.changed and editing ~= self then
-        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-        GameTooltip:AddLine(self.name:GetText(), C.text[1], C.text[2], C.text[3])
-        GameTooltip:AddLine(L.ITEM_WEIGHT_YOURS:format(Weight(self.weight)), C.accent[1], C.accent[2], C.accent[3])
-        GameTooltip:AddLine(L.ITEM_WEIGHT_SPEC:format(Weight(self.default)), C.dim[1], C.dim[2], C.dim[3])
-        GameTooltip:Show()
-      end
-    end)
-    row:SetScript("OnLeave", function(self)
-      self.box.look:SetColor(unpack(C.none))
-      self.name:SetTextColor(unpack(self.changed and C.text or C.dim))
-      GameTooltip:Hide()
-    end)
-    row:SetScript("OnClick", StartEdit)
-    row:Hide()
-    return row
-  end
-
-  local columns = {}
-  for c = 1, 2 do
-    local header = Text(page, 11, C.text, nil, ns.DISPLAY_FONT)
-    header:SetWidth(COLUMN)
-    header:SetText(c == 1 and L.ITEM_WEIGHTS_POINT or L.ITEM_WEIGHTS_PER)
-    header:SetPoint("TOPLEFT", status, "BOTTOMLEFT", (c - 1) * (COLUMN + 24), -12)
-    local rows = {}
-    for i = 1, MAX_ROWS do rows[i] = NewRow(header, i) end
-    columns[c] = { header = header, rows = rows }
-  end
-
-  -- "Show the stats without weight (19)" under the table, a link like the section's.
-  local more = CreateFrame("Button", nil, page)
-  more:SetSize(COLUMN, 18)
-  more.text = Text(more, 11, C.accent)
-  more.text:SetJustifyV("MIDDLE")
-  more.text:SetPoint("LEFT", 0, 0)
-  ns.LinkStyle(more, more.text)
-  more:SetScript("OnClick", function()
-    StopEdit(false)
-    showAll = not showAll
-    RefreshWeights()
-  end)
-
-  local footer = Note(page, nil, L.ITEMS_NOTE)
-
-  -- A scale to paste: Enter imports it (ItemScore.lua), for the spec you have now.
-  local scaleTitle = SectionTitle(page, footer, L.SECTION_ITEM_SCALE)
-  local scaleHint = Note(page, scaleTitle, "")
-  -- (a field like the talent link's: the design pass of 1.4.0 took the old box's COPY_HEIGHT away)
-  local importBox, importWell, importField = Field(page, CONTENT_WIDTH)
-  Below(importBox, page, scaleHint, 8)
-  local import = FieldEdit(importBox, importWell, importField)
-  -- The format, in grey, while the box is empty.
-  local example = Text(importWell, 11, C.muted)
-  example:SetJustifyV("MIDDLE")
-  example:SetWordWrap(false)
-  example:SetWidth(CONTENT_WIDTH - 20)
-  example:SetPoint("LEFT", 9, 0)
-  example:SetText(L.ITEM_SCALE_EXAMPLE)
-  local function ShowExample()
-    example:SetShown(import:GetText() == "" and not import:HasFocus())
-  end
-  local importResult = Note(page, importBox, "")
-  local ignoredNote = Note(page, importResult, "")
-  local copyNote = Note(page, ignoredNote, "")
-  -- (CopyBox adds its own refresher: run it after a change so the scale to copy follows at once;
-  -- without one, it follows the next time the tab opens)
-  local refresherCount = #refreshers
-  CopyBox(page, copyNote, function() return ns.ExportItemScale and ns.ExportItemScale() or "" end)
-  local FillExport = #refreshers > refresherCount and refreshers[#refreshers] or function() end
-
-  -- The copy part goes right under what the import said (nothing: under the box).
-  local function PlaceScale()
-    local above = importBox
-    if (importResult:GetText() or "") ~= "" then above = importResult end
-    if (ignoredNote:GetText() or "") ~= "" then above = ignoredNote end
-    Below(copyNote, page, above, above == importBox and 12 or 10)
-  end
-
-  import:SetScript("OnEditFocusGained", function(self)
-    importField.Set("focus", true)
-    self:HighlightText() -- so a paste replaces what was there
-    ShowExample()
-  end)
-  import:SetScript("OnEditFocusLost", function(self)
-    importField.Set("focus", false)
-    self:HighlightText(0, 0)
-    ShowExample()
-  end)
-  import:SetScript("OnTextChanged", ShowExample)
-  import:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
-  import:SetScript("OnEnterPressed", function(self)
-    local ok, message, ignored
-    if ns.ImportItemScale then ok, message, ignored = ns.ImportItemScale(self:GetText()) end
-    importResult:SetText(message or "")
-    importResult:SetTextColor(unpack(ok and C.done or C.warning))
-    ignoredNote:SetText(ignored or "")
-    if ok then self:SetText("") end
-    self:ClearFocus()
-    if ok then AfterChange() else PlaceScale() end
-  end)
-  importBox:SetScript("OnHide", function() import:ClearFocus() end)
-
-  local order = {}
-  for i, stat in ipairs(ns.ITEM_STAT_ORDER or {}) do order[stat] = i end
-
-  RefreshWeights = function()
-    StopEdit(false)
-    local spec = ns.ItemSpec and ns.ItemSpec()
-    local lists = { {}, {} }
-    local zeros = 0 -- the stats without weight that you didn't change
-    if spec then
-      status:SetText(L.ITEM_WEIGHTS_FOR:format(spec.name) .. " " .. L.ITEM_WEIGHTS_EDIT_HINT
-        .. (ns.ItemSpecUnknown and ns.ItemSpecUnknown() and (" " .. L.ITEMS_SPEC_UNKNOWN) or ""))
-      scaleHint:SetText(L.ITEM_SCALE_HINT:format(spec.name))
-      copyNote:SetText(L.ITEM_SCALE_COPY:format(spec.name))
-      for _, stat in ipairs(ns.ItemWeighableStats(spec.class)) do
-        local weight, default = spec.weights[stat] or 0, spec.defaults[stat] or 0
-        local changed = math.abs(weight - default) >= 0.0005
-        if weight <= 0 and not changed then zeros = zeros + 1 end
-        if weight > 0 or changed or showAll then
-          table.insert(lists[PER[stat] and 2 or 1], { stat = stat, weight = weight, default = default, changed = changed })
-        end
-      end
-    else
-      status:SetText("")
-      scaleHint:SetText("")
-      copyNote:SetText("")
-    end
-    local deepest = 0
-    for c, list in ipairs(lists) do
-      table.sort(list, function(a, b)
-        if a.weight ~= b.weight then return a.weight > b.weight end
-        return (order[a.stat] or 99) < (order[b.stat] or 99)
-      end)
-      for i, row in ipairs(columns[c].rows) do
-        local entry = list[i]
-        row.stat = entry and entry.stat
-        if entry then
-          row.weight, row.default, row.changed = entry.weight, entry.default, entry.changed
-          row.name:SetText(L["STAT_" .. entry.stat:upper()] or entry.stat)
-          row.name:SetTextColor(unpack(entry.changed and C.text or C.dim))
-          row.value:SetText(Weight(entry.weight))
-          row.value:SetTextColor(unpack(entry.changed and C.accent or entry.weight > 0 and C.text or C.dim))
-          row.mark:SetShown(entry.changed)
-          row.box.look:SetColor(unpack(C.none))
-          row:Show()
-        else
-          row:Hide()
-        end
-      end
-      columns[c].header:SetShown(#list > 0)
-      deepest = math.max(deepest, math.min(#list, MAX_ROWS))
-    end
-    resetLink:SetShown(spec and spec.custom or false)
-
-    local tableEnd = -4 - deepest * WEIGHT_ROW
-    more:ClearAllPoints()
-    more:SetPoint("TOPLEFT", columns[1].header, "BOTTOMLEFT", 0, tableEnd - 6)
-    more.text:SetText(showAll and L.ITEM_WEIGHTS_LESS or L.ITEM_WEIGHTS_MORE:format(zeros))
-    more:SetShown(zeros > 0)
-    footer:ClearAllPoints()
-    if zeros > 0 then
-      footer:SetPoint("TOPLEFT", more, "BOTTOMLEFT", 0, -10)
-    else
-      footer:SetPoint("TOPLEFT", columns[1].header, "BOTTOMLEFT", 0, tableEnd - 12)
-    end
-    ShowExample()
-    PlaceScale()
-  end
-
-  -- After a change: the table and the scale to copy show it at once.
-  AfterChange = function()
-    RefreshWeights()
-    FillExport()
-  end
-  refreshers[#refreshers + 1] = RefreshWeights
-end
-
 -- Help tab --------------------------------------------------------------------------
 -- How to tell us about a problem: guide.me's page
 -- on CurseForge to copy, what to write, a line with the version and the guide's step to paste
@@ -2508,7 +2253,7 @@ function ns.ReportLine()
   local client = Api.GetClientInfo()
   local player = Api.GetPlayerInfo()
   local parts = {
-    "guide.me " .. (Api.GetAddOnField(ADDON_NAME, "Version") or "?"),
+    "GuideMe " .. (Api.GetAddOnField(ADDON_NAME, "Version") or "?"),
     ("WoW %s (%s)"):format(tostring(client.version or "?"), tostring(client.build or "?")),
     tostring(client.locale or "?"),
     ("%s %s %s"):format(tostring(player.race or "?"), tostring(player.class or "?"), tostring(player.level or "?")),
@@ -2564,7 +2309,7 @@ do
   mark:SetPoint("TOPLEFT", 0, 0)
   local heading = Text(block, 15, C.text, nil, ns.DISPLAY_FONT)
   heading:SetPoint("TOPLEFT", mark, "TOPRIGHT", 12, -1)
-  heading:SetText("guide.me")
+  heading:SetText("GuideMe")
   local line = Text(block, 12, C.dim)
   line:SetPoint("TOPLEFT", heading, "BOTTOMLEFT", 0, -3)
   line:SetText(L.ABOUT_VERSION:format(version))
@@ -2588,16 +2333,20 @@ combat:SetScript("OnEvent", function() panel:Hide() end)
 
 function ns.OpenSettings(tab, kind)
   if InCombat() then return end
-  -- The Guides tab opens on the kind of guide you are following (or the one asked for).
-  cardKind = kind or ns.current.guide and ns.current.guide.kind or "zone"
+  -- The Guides tab opens on the list of kinds, or on the kind asked for ("Where is" and "Your
+  -- pace" left the tab on 05/12/2026: the list of kinds).
+  cardKind = (kind ~= "where" and kind ~= "progress") and kind or nil
   tab = tab or ns.UISettings("settings").tab
   -- Tabs that moved (14/11/2026): a saved tab or a call from elsewhere goes where its options
   -- are now; a tab that no longer exists, to Guides.
   if tab == "professions" then tab, cardKind = "guides", "profession" end
   if tab == "about" then tab = "help" end
+  if tab == "navigation" then tab = "window" end -- (one tab since 05/12/2026)
+  if tab == "travel" then tab = "quests" end -- (its one switch is in Quests since 05/12/2026)
   if not tabs[tab] then tab = "guides" end
-  ApplyPanelWidth(ns.UISettings("settings").width or WIDTH)
-  panelGrip:SetShown(not ns.GetSetting("lockFrames"))
+  -- (one size since 05/12/2026: the pages fill it; a width saved by the old grip is left out)
+  ApplyPanelWidth(WIDTH)
+  panelGrip:Hide()
   scroll = nil -- start at the guide you follow
   for _, view in pairs(views) do SetScroll(view, 0) end -- and every page at its top
   panel:Show()
@@ -2624,6 +2373,7 @@ end)
 local events = CreateFrame("Frame")
 events:RegisterEvent("PLAYER_LOGIN")
 events:SetScript("OnEvent", function()
+  panel:SetScale(BASE_SCALE)
   ns.RestorePosition(panel, "settings", "CENTER", "CENTER", 0, 40)
 end)
 

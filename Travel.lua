@@ -397,9 +397,20 @@ taxiWatch:SetScript("OnUpdate", function(_, delta)
   local now = Api.IsOnTaxi()
   if now and not onTaxi then
     flyingSince = Api.GetTime()
+    -- The flight picked is kept for the character, so a /reload in the air still counts down
+    -- (05/12/2026, the user: "às vezes ele conta o tempo de voo e outras vezes não").
+    local db = ns.charDB
+    if picked and db then
+      db.flightNow = { from = picked.from, to = picked.to, at = time() }
+    elseif db and db.flightNow and time() - (db.flightNow.at or 0) < 1800 then
+      picked = { from = db.flightNow.from, to = db.flightNow.to, at = flyingSince }
+      flyingSince = flyingSince - (time() - db.flightNow.at)
+    end
   elseif onTaxi and not now then
+    -- (a flight picked back after a /reload measured from its real take-off: still a good time)
     if flyingSince then Landed(Api.GetTime() - flyingSince) end
     flyingSince, picked = nil, nil
+    if ns.charDB then ns.charDB.flightNow = nil end
   end
   local changed = now ~= onTaxi
   onTaxi = now

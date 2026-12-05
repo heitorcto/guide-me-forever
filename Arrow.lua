@@ -443,7 +443,7 @@ local function DirectionColor(angle)
   local side = docked and palette.warning or palette.side
   local behind = docked and palette.danger or palette.behind
   local off = math.abs((angle + math.pi) % TWO_PI - math.pi) / math.pi
-  if off < 0.5 then return Mix(palette.accent, side, off * 2) end
+  if off < 0.5 then return Mix(palette.ahead or palette.accent, side, off * 2) end
   return Mix(side, behind, (off - 0.5) * 2)
 end
 

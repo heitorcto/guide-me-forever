@@ -531,8 +531,8 @@ local function MakePanel()
   panel:SetWidth(PANEL_WIDTH)
   panel:EnableMouse(true) -- clicks on it don't fall through to the world
   panel:Hide()
-  ns.RoundedRect(panel, 4, C.window)
-  ns.TopBand(panel, 28, 4, C.header)
+  ns.EdgedRect(panel, 8, C.window)
+  ns.TopBand(panel, 28, 8, C.header, 1)
 
   panel.title = ns.Text(panel, 12, C.text, nil, ns.DISPLAY_FONT)
   panel.title:SetPoint("TOPLEFT", 12, -8)

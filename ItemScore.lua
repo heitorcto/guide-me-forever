@@ -712,7 +712,7 @@ end
 -- what you wear (named, in its quality colour); the third says why: the stats that count
 -- most, or that none of the item's does.
 
-local BRAND = "|cffececf1guide.me|r" -- the accent, silver
+local BRAND = "|cffececf1GuideMe|r" -- the accent, silver
 local WHITE = { 0.95, 0.95, 0.95 } -- #F2F2F2
 local GREEN = { 0.36, 0.75, 0.29 } -- #5CBF4A
 local RED = { 0.88, 0.33, 0.33 } -- #E05555
@@ -1403,5 +1403,5 @@ function ns.ExportItemScale()
     local value = spec.weights[stat] or 0
     if value > 0 then parts[#parts + 1] = pair[2] .. "=" .. ScaleNumber(value) end
   end
-  return ('( Pawn: v1: "guide.me %s": %s )'):format(spec.name, table.concat(parts, ", "))
+  return ('( Pawn: v1: "GuideMe %s": %s )'):format(spec.name, table.concat(parts, ", "))
 end

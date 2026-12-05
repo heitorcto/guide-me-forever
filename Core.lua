@@ -3,7 +3,8 @@
 local ADDON_NAME, ns = ...
 local L, Api = ns.L, ns.Api
 
-local PREFIX = "|cff4fc3f7guide.me|r "
+-- The name in the add-on's silver (05/12/2026: it was a blue left from the old look).
+local PREFIX = "|cffbbbbc2GuideMe|r "
 
 function ns.Print(message)
   print(PREFIX .. tostring(message))
@@ -37,6 +38,11 @@ frame:SetScript("OnEvent", function(self, event, arg1)
   if event == "ADDON_LOADED" then
     if arg1 == ADDON_NAME then
       InitDB()
+      -- The auction tool is off (05/12/2026): what it watched (the last scan, the sales seen, the
+      -- day-by-day prices, ~2.5 MB) only cost memory; the flips you bought are kept.
+      if type(GuideMeAuctionDB) == "table" then
+        GuideMeAuctionDB.houses, GuideMeAuctionDB.sample, GuideMeAuctionDB.buyErrors = nil, nil, nil
+      end
       self:UnregisterEvent("ADDON_LOADED")
     end
   elseif event == "PLAYER_LOGIN" then
@@ -56,7 +62,6 @@ local function ShowHelp()
   ns.Print("  " .. L.HELP_GM)
   ns.Print("  " .. L.HELP_ARROW)
   ns.Print("  " .. L.HELP_STEP)
-  ns.Print("  " .. L.HELP_LIST)
   ns.Print("  " .. L.HELP_WAY)
   ns.Print("  " .. L.HELP_CONFIG)
   ns.Print("  " .. L.HELP_SKIP)
@@ -103,8 +108,6 @@ SlashCmdList.GUIDEME = function(input)
     ns.ToggleArrow()
   elseif command == "step" then
     ns.PrintStep(true)
-  elseif command == "list" then
-    ns.ToggleStepList()
   elseif command == "config" or command == "options" then
     ns.ToggleSettings()
   elseif command == "skip" then
