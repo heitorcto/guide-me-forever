@@ -6,7 +6,7 @@
 ## Notes-frFR: Guide de montée en niveau gratuit pour WoW Forever
 ## Notes-esES: Guía de subida de nivel gratuita para WoW Forever
 ## Notes-esMX: Guía de subida de nivel gratuita para WoW Forever
-## Version: 1.26.2
+## Version: 1.27.0
 ## X-License: GPL-3.0
 ## IconTexture: Interface\AddOns\GuideMe\media\icon
 ## SavedVariables: GuideMeDB, GuideMeAuctionDB
@@ -67,6 +67,7 @@ Loot.lua
 Group.lua
 QuestCare.lua
 Riding.lua
+Reputation.lua
 QuestLogNotes.lua
 Markers.lua
 Nameplates.lua
@@ -88,5 +89,6 @@ Guides\DungeonsHorde.lua
 Guides\Classes.lua
 Guides\ClassesHorde.lua
 Guides\Extras.lua
+Guides\Reputations.lua
 Guides\Route.lua
 Core.lua

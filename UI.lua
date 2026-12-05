@@ -1483,7 +1483,8 @@ local function Layout()
   skipButton:SetShown(showSkip)
   skipButton.undo = not profession and (state.stepReason == "skippedByYou" or state.stepReason == "notOffered")
   -- ("Reach level N" and the plan's travel steps: "Go on anyway", and "Show it again" to undo.)
-  local isLevel = state.step ~= nil and (state.step.action == "level" or (ns.IsTravelStep and ns.IsTravelStep(state.step)))
+  local isLevel = state.step ~= nil and (state.step.action == "level" or state.step.action == "rep"
+    or (ns.IsTravelStep and ns.IsTravelStep(state.step)))
   if profession then
     skipButton.text:SetText(L.UI_BACK_TO_LEVELING)
   elseif isLevel then
@@ -1806,6 +1807,7 @@ end
 -- ("Fly to Menethil Harbor").
 local function Sentence(step, quest, guide)
   if step.action == "level" then return L.LEVEL_TITLE:format(step.level) end
+  if step.action == "rep" and guide then return ns.RepStepTitle(guide, step) end
   if guide and ns.IsTravelStep and ns.IsTravelStep(step) then return ns.TravelStepText(guide, step) end
   -- A library book: picked up at the book, handed in to the librarian (Guide.lua).
   local book = guide and ns.BookQuest(guide, step)
@@ -2147,6 +2149,21 @@ local function ShowStop(guide, state)
         or L.LEVEL_CHOOSE:format(ns.Thousands(state.levelNeed or 0)))
     elseif state.stepStatus == ns.PENDING then
       AddLine("levelup", C.accent, ns.LevelText(guide, first, DIM_CODE, false, MOB_CODE), C.text, not state.detour and not viaShown, stop.first)
+    else
+      StepLine(guide, state, stop.first, false)
+    end
+  elseif first.action == "rep" then
+    -- A reputation guide's "Reach Honored with ..." (Reputation.lua): what to do, where you are
+    -- now and, for a repeatable quest, the items left to hand in.
+    stopTitle:SetText(ns.RepStepTitle(guide, first))
+    detail:SetText(first.dungeon and L.STEP_IN_DUNGEON:format(ns.DungeonName(guide, first.dungeon)) or "")
+    if state.stepStatus == ns.PENDING then
+      local text = ns.RepStepDoes(guide, first)
+      local lines = ns.RepStepLines(guide, first)
+      if #lines > 0 then text = text .. "\n" .. DIM_CODE .. table.concat(lines, "\n") .. "|r" end
+      AddLine("objective", C.accent, text, C.text, not state.detour and not viaShown, stop.first)
+      local tips = TipText(first)
+      if tips then AddLine(nil, nil, tips, C.dim) end
     else
       StepLine(guide, state, stop.first, false)
     end

@@ -211,7 +211,10 @@ frame:RegisterEvent("PLAYER_LOGIN")
 frame:RegisterEvent("LOOT_OPENED")
 frame:RegisterEvent("QUEST_LOG_UPDATE")
 frame:RegisterEvent("UNIT_PET")
-info.combatLog = pcall(frame.RegisterEvent, frame, "COMBAT_LOG_EVENT_UNFILTERED") and true or false
+-- The combat log is protected for addons in this client: registering it, even inside pcall, makes
+-- the game report a forbidden action (03/12/2026, in game: ADDON_ACTION_FORBIDDEN 'UNKNOWN()' at
+-- this line, three times). Deaths are seen by looking at the target and the nameplates.
+info.combatLog = false
 frame:SetScript("OnEvent", function(_, event, ...)
   if event == "COMBAT_LOG_EVENT_UNFILTERED" then
     OnCombatLog()

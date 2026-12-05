@@ -132,7 +132,7 @@ local function Ahead(state)
   end
   local classToken = Api.GetPlayerClassToken()
   for _, g in ipairs(ns.guides or {}) do
-    if g.kind == "dungeon" or g.kind == "extra" or (g.kind == "class" and g.class == classToken) then
+    if g.kind == "dungeon" or g.kind == "extra" or g.kind == "reputation" or (g.kind == "class" and g.class == classToken) then
       for id in pairs(g.quests or {}) do
         if not info.other[id] then info.other[id] = g end
       end

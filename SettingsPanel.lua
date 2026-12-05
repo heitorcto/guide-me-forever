@@ -948,6 +948,8 @@ local KINDS = {
   { key = "profession", label = L.KIND_PROFESSIONS },
   -- (18/11/2026: the special guides, Guides/Extras.lua, and "Onde fica", Where.lua)
   { key = "extra", label = L.KIND_EXTRAS },
+  -- (03/12/2026: one guide per faction, Guides/Reputations.lua)
+  { key = "reputation", label = L.KIND_REPUTATION },
   { key = "where", label = L.KIND_WHERE },
   { key = "progress", label = L.KIND_PROGRESS },
 }
@@ -996,7 +998,8 @@ local function LayoutChips()
   local left, right = chipRow:GetLeft(), guidesPage:GetRight()
   local room = (left and right and right - left > 100) and right - left or CONTENT_WIDTH
   local gap
-  for _, size in ipairs({ 12, 11 }) do
+  -- (eight kinds since 03/12/2026, with Reputação: down to 10 points when 11 doesn't fit)
+  for _, size in ipairs({ 12, 11, 10 }) do
     local total = 0
     for _, kind in ipairs(KINDS) do
       local chip = chips[kind.key]
@@ -1012,7 +1015,7 @@ local function LayoutChips()
   local previous
   for _, kind in ipairs(KINDS) do
     local chip = chips[kind.key]
-    if previous then chip:SetPoint("LEFT", previous, "RIGHT", math.max(6, math.floor(gap)), 0) end
+    if previous then chip:SetPoint("LEFT", previous, "RIGHT", math.max(4, math.floor(gap)), 0) end
     previous = chip
   end
 end
@@ -1229,6 +1232,11 @@ end
 
 -- "Stranglethorn Vale, part 3 of 6 (35)", "Zul'Farrak (44-50)", "Warlock quests (1-50)".
 local function ItemName(guide)
+  -- (a reputation guide: where you stand with the faction now, "Timbermaw Hold (Honored)")
+  if guide.kind == "reputation" then
+    local value = Api.GetReputation(guide.repFaction)
+    if value then return ("%s (%s)"):format(ns.GuideTitle(guide), ns.RepStandingName((ns.RepStanding(value)))) end
+  end
   return ("%s (%s)"):format(ns.GuideTitle(guide), ns.GuideLevels(guide))
 end
 

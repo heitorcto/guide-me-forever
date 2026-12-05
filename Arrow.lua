@@ -227,6 +227,13 @@ function ns.StepTarget(state)
     arriveAt = (step.action == "complete" or step.action == "level") and ARRIVE_AREA or ARRIVE_NPC,
     action = step.action,
   }
+  -- A reputation step (Reputation.lua): the place to farm, or whom to hand in to once you have
+  -- enough for a hand-in.
+  if step.action == "rep" then
+    local map, x, y, talk = ns.RepStepSpot(state.guide, step)
+    target.mapID, target.x, target.y = map, x and x / 100, y and y / 100
+    target.arriveAt = talk and ARRIVE_NPC or ARRIVE_AREA
+  end
   -- In more than one place: the nearest one not looked at yet (AltPlace).
   if step.alts and step.x and not state.travel and state.stepStatus == ns.PENDING then
     target.x, target.y = AltPlace(state, step, target.mapID)

@@ -105,6 +105,8 @@ function ns.GuideTitle(guide)
   if guide.kind == "profession" then return L.PGUIDE_TITLE:format(ns.ProfessionName(guide.skill) or "?") end
   -- (a special guide, Guides/Extras.lua: the item it gets, "Cozy Sleeping Bag")
   if guide.kind == "dungeon" or guide.kind == "extra" then return ns.Localized(guide.title) or "?" end
+  -- (a reputation guide, Guides/Reputations.lua: the faction's name as the game says it)
+  if guide.kind == "reputation" then return ns.RepFactionName(guide, guide.repFaction) end
   if guide.kind == "class" then return L.CLASS_GUIDE:format(Api.GetClassName(guide.class)) end
   local zone = ns.ZoneName(guide.mapID)
   local part, parts = ZonePart(guide)
@@ -126,7 +128,7 @@ local ZONE_ENGLISH = {
   [1441] = "Thousand Needles", [1442] = "Stonetalon Mountains", [1443] = "Desolace", [1444] = "Feralas",
   [1445] = "Dustwallow Marsh", [1446] = "Tanaris", [1447] = "Azshara", [1448] = "Felwood",
   [1449] = "Un'Goro Crater", [1451] = "Silithus", [1452] = "Winterspring", [2521] = "Zephras Isle",
-  [2548] = "Riverglades",
+  [2548] = "Riverglades", [2482] = "Mount Hyjal",
 }
 
 -- Lower case without accents, for the search: "Crepúsculo" and "crepusculo" are the same.
@@ -813,6 +815,12 @@ local function StepStatus(guide, step, ctx, index)
     if ctx.skipped["level:" .. guide.id] then return SKIPPED, "skippedByYou" end
     return PENDING
   end
+  -- A reputation guide's "Reach Honored with ..." (Reputation.lua): done once the game says so.
+  if step.action == "rep" then
+    if ns.RepStepDone(step) then return DONE, "reached" end
+    if ctx.skipped[ns.TravelSkipKey(guide, step)] then return SKIPPED, "skippedByYou" end
+    return PENDING
+  end
   -- The plan's travel (Travel.lua): its own state here; being past it is worked out after.
   if ns.IsTravelStep and ns.IsTravelStep(step) then
     if ctx.skipped[ns.TravelSkipKey(guide, step)] then return SKIPPED, "skippedByYou" end
@@ -828,7 +836,7 @@ local function StepStatus(guide, step, ctx, index)
   local questID = step.quest
   if IsCompleted(questID) then return DONE, "completed" end
   if ctx.skipped[questID] then return SKIPPED, "skippedByYou" end
-  if RivalTaken(guide, questID) then return SKIPPED, "rival" end
+  if RivalTaken(guide, questID) then return SKIPPED, guide.quests[questID].exclusive and "exclusive" or "rival" end
   if NoSkill(guide, questID, ctx) then return SKIPPED, "noSkill" end
   if IsBlocked(guide, questID, ctx) then return SKIPPED, "blocked" end
 
@@ -1193,6 +1201,7 @@ function ns.StatusText(guide, step, status, reason)
     noBook = L.REASON_NO_BOOK,
     group = L.REASON_GROUP,
     rival = L.REASON_RIVAL,
+    exclusive = L.REASON_EXCLUSIVE,
     -- the plan's travel steps (Travel.lua)
     otherHome = L.REASON_OTHER_HOME,
     hearthCooldown = L.REASON_HEARTH_COOLDOWN,
@@ -1416,6 +1425,8 @@ local function StepKey(step)
   if not step then return nil end
   -- (a profession guide's step, ProfGuide.lua: by what it is)
   if step.action == "prof" then return "prof:" .. tostring(step.key) end
+  -- (a reputation step: by its faction and how far)
+  if step.action == "rep" then return "rep:" .. tostring(step.faction) .. ":" .. tostring(step.goal or step.below) end
   -- (a travel step of the plan: by who, where to and where)
   if ns.IsTravelStep and ns.IsTravelStep(step) then
     return step.action .. ":" .. tostring(step.npc or step.inn or step.route or "") .. ":"
@@ -2595,6 +2606,7 @@ end
 function ns.StepParts(guide, step)
   if step.action == "prof" then return { action = step.action, title = ns.ProfessionStepText(guide, step) } end
   if step.action == "level" then return { action = step.action, title = L.LEVEL_TITLE:format(step.level) } end
+  if step.action == "rep" then return { action = step.action, title = ns.RepStepTitle(guide, step) } end
   if ns.IsTravelStep and ns.IsTravelStep(step) then return { action = step.action, title = ns.TravelStepText(guide, step) } end
   local parts = { action = step.action, title = ns.QuestTitle(guide, step.quest) }
   if step.action == "accept" and step.item then
@@ -2651,6 +2663,7 @@ end
 function ns.ShortStep(guide, step, questCode)
   if step.action == "prof" then return ns.ProfessionStepText(guide, step) end
   if step.action == "level" then return L.LEVEL_TITLE:format(step.level) end
+  if step.action == "rep" then return ns.RepStepTitle(guide, step) end
   if ns.IsTravelStep and ns.IsTravelStep(step) then return ns.TravelStepText(guide, step) end
   local book = ns.BookQuest(guide, step)
   local template = book and ns.IsBookPickup(guide, step) and L.SHORT_BOOK_GET
@@ -2670,6 +2683,8 @@ function ns.DescribeStep(guide, step)
   local text
   if step.action == "level" then
     text = L.LEVEL_TITLE:format(step.level) .. ": " .. (ns.LevelText(guide, step):gsub("\n", " - "))
+  elseif step.action == "rep" then
+    text = ns.RepStepTitle(guide, step) .. ": " .. ns.RepStepDoes(guide, step)
   elseif ns.IsTravelStep and ns.IsTravelStep(step) then
     text = ns.TravelStepText(guide, step)
   elseif step.action == "accept" and step.item then
@@ -2719,6 +2734,8 @@ local function SameArea(guide, a, b)
 end
 
 local function Together(guide, first, step)
+  -- (a reputation step is a stop of its own: Reputation.lua)
+  if first.action == "rep" or step.action == "rep" then return false end
   if ns.StepMap(guide, first) ~= ns.StepMap(guide, step) or first.dungeon ~= step.dungeon then return false end
   if IsTalk(first) ~= IsTalk(step) then return false end
   if IsTalk(step) then
@@ -2752,6 +2769,7 @@ function ns.StopTitle(guide, stop)
   local first = guide.steps[stop.first]
   if first.action == "prof" then return ns.ProfessionStepText(guide, first) end
   if first.action == "level" then return L.LEVEL_TITLE:format(first.level) end
+  if first.action == "rep" then return ns.RepStepTitle(guide, first) end
   -- (a travel step without someone to talk to: where you go for it)
   if ns.IsTravelStep and ns.IsTravelStep(first) and not first.npc then return ns.TravelStepTitle(guide, first) end
   if IsTalk(first) then
@@ -2990,6 +3008,7 @@ local function ObjectiveOnTheWay(guide, index, pending, mapID, held)
   end
   onTheWay = best and { guide = guide.id, step = best } or nil
   return best or index
+
 end
 
 -- What the hearthstone is worth keeping now (Travel.lua's ns.HearthKeepAhead, which the route and
@@ -4000,8 +4019,8 @@ function ns.SkipCurrentQuest()
     ns.Refresh()
     return
   end
-  -- A travel step (you went another way): kept as "travel:<guide>:<step>".
-  if ns.IsTravelStep and ns.IsTravelStep(state.step) then
+  -- A travel step (you went another way), or a reputation step: kept as "travel:<guide>:<step>".
+  if (ns.IsTravelStep and ns.IsTravelStep(state.step)) or state.step.action == "rep" then
     ns.charDB.skippedQuests[ns.TravelSkipKey(state.guide, state.step)] = true
     ns.Refresh()
     return
@@ -4021,7 +4040,7 @@ function ns.UnskipCurrentQuest()
     ns.ResetCursor()
     return
   end
-  if ns.IsTravelStep and ns.IsTravelStep(state.step) then
+  if (ns.IsTravelStep and ns.IsTravelStep(state.step)) or state.step.action == "rep" then
     ns.charDB.skippedQuests[ns.TravelSkipKey(state.guide, state.step)] = nil
     ns.ResetCursor()
     return
