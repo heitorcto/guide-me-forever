@@ -62,6 +62,7 @@ local function ShowHelp()
   ns.Print("  " .. L.HELP_GM)
   ns.Print("  " .. L.HELP_ARROW)
   ns.Print("  " .. L.HELP_STEP)
+  ns.Print("  " .. L.HELP_LIST)
   ns.Print("  " .. L.HELP_WAY)
   ns.Print("  " .. L.HELP_CONFIG)
   ns.Print("  " .. L.HELP_SKIP)
@@ -108,6 +109,8 @@ SlashCmdList.GUIDEME = function(input)
     ns.ToggleArrow()
   elseif command == "step" then
     ns.PrintStep(true)
+  elseif command == "list" then
+    ns.ToggleStepList()
   elseif command == "config" or command == "options" then
     ns.ToggleSettings()
   elseif command == "skip" then

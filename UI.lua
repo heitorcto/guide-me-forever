@@ -729,11 +729,24 @@ local settingsButton = IconButton(window, 18, "gear", function()
 end)
 settingsButton:SetPoint("RIGHT", collapseButton, "LEFT", -1, 0)
 
+-- All the guide's steps (StepList.lua).
+local listButton = IconButton(window, 18, "list", function()
+  ns.ToggleStepList()
+end)
+listButton:SetPoint("RIGHT", settingsButton, "LEFT", -1, 0)
+listButton:HookScript("OnEnter", function(self)
+  GameTooltip:SetOwner(self, "ANCHOR_TOP")
+  GameTooltip:AddLine(L.LIST_BUTTON_TIP, C.text[1], C.text[2], C.text[3])
+  GameTooltip:Show()
+end)
+listButton:HookScript("OnLeave", function() GameTooltip:Hide() end)
+ns.listButton = listButton -- (for the tests)
+
 -- The guide's name with a small down arrow: opens the guide picker.
 local zoneButton = CreateFrame("Button", nil, window)
 zoneButton:SetHeight(18)
 zoneButton:SetPoint("LEFT", logo, "RIGHT", 4, 0)
-zoneButton:SetPoint("RIGHT", settingsButton, "LEFT", -2, 0)
+zoneButton:SetPoint("RIGHT", listButton, "LEFT", -2, 0)
 local zoneBackground = ns.RoundedRect(zoneButton, 5, C.none)
 local zoneText = Text(zoneButton, 12, C.text, nil, DISPLAY)
 zoneText:SetJustifyH("LEFT")
@@ -754,7 +767,7 @@ end)
 -- The whole title bar drags the window (02/12/2026, the user: players grab the guide's name and
 -- the buttons, not only the logo): the buttons on it pass a drag on to the window, and the click
 -- that ends a drag does nothing.
-for _, button in ipairs({ zoneButton, settingsButton, collapseButton }) do
+for _, button in ipairs({ zoneButton, listButton, settingsButton, collapseButton }) do
   button:RegisterForDrag("LeftButton")
   button:SetScript("OnDragStart", function(self)
     self.dragging = true
@@ -2415,6 +2428,14 @@ local function ShowStop(guide, state)
   -- EarlyHold).
   if state.earlyLater then
     AddLine(nil, nil, L.STOP_EARLY_LATER:format(ns.QuestTitle(guide, guide.steps[state.earlyLater].quest)), C.dim)
+  end
+  -- A loremaster guide (every quest of a zone) goes on past your level: from 3 levels above you,
+  -- a warning that it may be too hard and you can go elsewhere and come back.
+  if guide.kind == "loremaster" and state.step.quest and state.stepStatus == ns.PENDING then
+    local quest, level = guide.quests[state.step.quest], Api.GetPlayerLevel()
+    if quest and quest.level and level and quest.level - level >= 3 then
+      AddLine("pin", C.warning, L.LORE_ABOVE:format(quest.level - level), C.text)
+    end
   end
   -- A dungeon's tour: a place right by you first, out of the guide's order (Guide.lua's
   -- NearestInTour); then the guide goes back to its first step still to do.

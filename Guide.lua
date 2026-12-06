@@ -109,6 +109,8 @@ function ns.GuideTitle(guide)
   if guide.kind == "reputation" then return ns.RepFactionName(guide, guide.repFaction) end
   if guide.kind == "class" then return L.CLASS_GUIDE:format(Api.GetClassName(guide.class)) end
   local zone = ns.ZoneName(guide.mapID)
+  -- (a loremaster guide, Guides/Loremaster.lua: every quest of a zone)
+  if guide.kind == "loremaster" then return L.LORE_TITLE:format(zone or "?") end
   local part, parts = ZonePart(guide)
   if part and parts > 1 then return L.SEGMENT_TITLE:format(zone, part, parts) end
   return zone
@@ -150,7 +152,7 @@ ns.FoldForSearch = Fold
 -- the client's language or in English ("cristarrubra", "redridge", "selva 35").
 function ns.GuideMatches(guide, query)
   local names = Fold(ns.GuideTitle(guide))
-  if guide.kind == "zone" then
+  if guide.kind == "zone" or guide.kind == "loremaster" then
     names = names .. " " .. Fold(ZONE_ENGLISH[guide.mapID])
   elseif type(guide.title) == "string" then
     names = names .. " " .. Fold(guide.title)
@@ -263,7 +265,13 @@ end
 function ns.GuideByID(id)
   if not id then return nil end
   local byID = Ways().byID
-  return byID[id] or byID[id .. "-1"] or byID[(id:gsub("%+$", ""))]
+  local guide = byID[id] or byID[id .. "-1"] or byID[(id:gsub("%+$", ""))]
+  -- (a loremaster guide is compiled the first time it is asked for: Locales.lua)
+  if not guide and id:find("-lore-", 1, true) and ns.LoadLater then
+    ns.LoadLater("loremaster")
+    guide = Ways().byID[id]
+  end
+  return guide
 end
 
 -- The race's starting zone, to tell its own way from the others' (the list shows yours).
@@ -557,7 +565,17 @@ end
 
 -- Guides for the player's faction (and class, for class guides) that have steps for this
 -- character, lowest level first. `kind` ("zone", "dungeon", "class") narrows the list.
+-- A loremaster guide: how many of its zone's quests you have handed in, and how many it has.
+function ns.LoreProgress(guide)
+  local done, own = 0, guide.own or {}
+  for _, id in ipairs(own) do
+    if Api.IsQuestCompleted(id) then done = done + 1 end
+  end
+  return done, #own
+end
+
 function ns.GetGuideList(kind)
+  if kind == "loremaster" and ns.LoadLater then ns.LoadLater("loremaster") end
   local faction = Api.GetPlayerFaction()
   local classToken = Api.GetPlayerClassToken()
   local list = {}
@@ -1842,8 +1860,9 @@ end
 -- Returns the guide (or nil) and the player's map ID.
 function ns.SelectGuide()
   local mapID = Api.GetPlayerMapID()
-  local list = ns.GetGuideList()
+  -- (first the chosen one: a loremaster guide is compiled when asked for, and then it is listed)
   local chosen = ns.GuideByID(ns.GetChosenGuide())
+  local list = ns.GetGuideList()
   if chosen then
     for _, guide in ipairs(list) do
       if guide == chosen then return Prepare(guide), mapID end

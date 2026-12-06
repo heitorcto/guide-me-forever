@@ -33,8 +33,10 @@ local waiting = {}
 ns.factionDataLoaded = {}
 
 -- Files compiled only when first asked for (ns.LoadLater), not at login: the gear sources
--- (~1 MB of tables) only the Equipment tab uses.
-local LATER = { ["Data/Gear.lua"] = "gear", ["Data/GearHorde.lua"] = "gear" }
+-- (~1 MB of tables) only the Equipment tab uses; the loremaster guides (~1 MB a faction), only for
+-- who opens them.
+local LATER = { ["Data/Gear.lua"] = "gear", ["Data/GearHorde.lua"] = "gear",
+  ["Guides/Loremaster.lua"] = "loremaster", ["Guides/LoremasterHorde.lua"] = "loremaster" }
 local later = {}
 function ns.LoadLater(key)
   local entry = later[key]
@@ -150,6 +152,14 @@ L.STEPMENU_QUEST_SKIP = "Skip the whole quest"
 L.STEPMENU_QUEST_BACK = "Do the quest again"
 L.STEPMENU_QUEST_LOG = "Show in the quest log"
 L.STEPMENU_CANCEL = "Cancel"
+L.HELP_LIST = "/gm list - all steps of this guide"
+L.LIST_TITLE = "Steps"
+L.LIST_DONE = "%d of %d done"
+L.LIST_SEARCH = "Search for a quest, NPC or place"
+L.LIST_SEARCH_NONE = "No step with that."
+L.LIST_CURRENT = "Go to the current step"
+L.LIST_TIP = "Click: go to this step. Right-click: skip it or mark it done."
+L.LIST_BUTTON_TIP = "All the steps of this guide"
 L.UI_STEP_OF = "Step %d of %d"
 L.UI_OBJECTIVES_HERE = "Do the objectives here"
 L.SUGGEST_ROW = "%s: %s, level %s, %s"
@@ -275,6 +285,11 @@ L.KIND_PROFESSIONS = "Professions"
 -- "Where is" (Where.lua) and the special guides (Guides/Extras.lua), 18/11/2026.
 L.KIND_EXTRAS = "Special"
 L.KIND_REPUTATION = "Reputation"
+L.KIND_LOREMASTER = "Loremaster"
+L.KIND_DESC_LOREMASTER = "Every quest of a zone, from the lowest to the highest"
+L.LORE_TITLE = "Loremaster: %s"
+L.LORE_ITEM = "%s (%s): %d/%d quests"
+L.LORE_ABOVE = "A quest %d levels above you: if it gets too hard, go somewhere else and come back later"
 -- Reputation guides (Reputation.lua)
 L.REP_REACH = "Reach %s with %s"
 L.REP_REACH_POINTS = "Reach %s/%s into %s with %s"

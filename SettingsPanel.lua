@@ -960,6 +960,8 @@ local KINDS = {
   { key = "extra", label = L.KIND_EXTRAS },
   -- (03/12/2026: one guide per faction, Guides/Reputations.lua)
   { key = "reputation", label = L.KIND_REPUTATION },
+  -- (05/12/2026, a guild member: every quest of a zone, Guides/Loremaster.lua)
+  { key = "loremaster", label = L.KIND_LOREMASTER },
 }
 -- (05/12/2026, the user: "deixe os guias para serem selecionados em uma lista vertical e ao
 -- selecionar ele criar um breadcrumb"): the kinds are a list of their own, one row each with
@@ -1171,6 +1173,14 @@ end
 -- for a dwarf), the ones that match.
 local function Items(kind)
   local list = ns.GetGuideList(kind)
+  -- (the loremaster guides: by level, the search finds a zone)
+  if kind == "loremaster" and search.query ~= "" then
+    local found = {}
+    for _, guide in ipairs(list) do
+      if ns.GuideMatches(guide, search.query) then found[#found + 1] = guide end
+    end
+    return found
+  end
   if kind ~= "zone" then return list end -- dungeons and class guides: by level already
   local yours = {}
   for _, guide in ipairs(ns.GetGuideList()) do yours[guide] = true end
@@ -1211,6 +1221,11 @@ end
 -- "Stranglethorn Vale, part 3 of 6 (35)", "Zul'Farrak (44-50)", "Warlock quests (1-50)".
 local function ItemName(guide)
   -- (a reputation guide: where you stand with the faction now, "Timbermaw Hold (Honored)")
+  -- (a loremaster guide: the zone's quests you have done, "Westfall (9-44): 12/47 quests")
+  if guide.kind == "loremaster" then
+    local done, total = ns.LoreProgress(guide)
+    return L.LORE_ITEM:format(ns.ZoneName(guide.mapID) or "?", ns.GuideLevels(guide), done, total)
+  end
   if guide.kind == "reputation" then
     local value = Api.GetReputation(guide.repFaction)
     if value then return ("%s (%s)"):format(ns.GuideTitle(guide), ns.RepStandingName((ns.RepStanding(value)))) end
@@ -1530,7 +1545,7 @@ end
 do
   local CAT_ROW, CAT_GAP = 38, 4
   local ICONS = { zone = "levelup", dungeon = "dungeon", class = "shield", profession = "anvil", extra = "star",
-    reputation = "banner", where = "pin", progress = "check" }
+    reputation = "banner", where = "pin", progress = "check", loremaster = "list" }
   local view = CreateFrame("Frame", nil, listArea)
   view:SetAllPoints(listArea)
   view:Hide()
@@ -1627,7 +1642,7 @@ RefreshGuides = function()
     return
   end
   -- (the search only in Leveling: the lines start under it)
-  local searching = cardKind == "zone"
+  local searching = cardKind == "zone" or cardKind == "loremaster"
   local top = searching and search.space or 0
   search.box:SetShown(searching)
   if not searching then search.edit:ClearFocus() end
