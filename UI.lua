@@ -445,6 +445,56 @@ local function LinkButton(parent, width, label, onClick)
   return button
 end
 
+-- A way to go on, as a button: a card with an icon, what it is in small letters ("Next segment,
+-- level 54"), where to in bold, and a chevron. Under the mouse it lights up.
+local function CardButton(parent, onClick)
+  local button = CreateFrame("Button", nil, parent)
+  button:SetSize(WIDTH - 2 * PAD, 44)
+  local edge = ns.RoundedRect(button, 6, C.edge, "BACKGROUND", 0, -8)
+  ns.RoundedRect(button, 5, C.card, "BACKGROUND", 1, -7)
+  local shine = ns.RoundedRect(button, 5, C.none, "BACKGROUND", 1, -6)
+  local icon = button:CreateTexture(nil, "ARTWORK")
+  icon:SetSize(18, 18)
+  icon:SetPoint("CENTER", button, "LEFT", 22, 0)
+  icon:SetVertexColor(unpack(C.accent))
+  local go = button:CreateTexture(nil, "ARTWORK")
+  go:SetSize(14, 14)
+  go:SetPoint("RIGHT", -10, 0)
+  go:SetTexture(MEDIA .. "chevron")
+  go:SetVertexColor(unpack(C.dim))
+  local function Line(size, color, font, y)
+    local text = Text(button, size, color, nil, font)
+    text:SetWordWrap(false)
+    text:SetPoint("TOPLEFT", 42, y)
+    text:SetPoint("RIGHT", go, "LEFT", -8, 0)
+    text:SetJustifyV("TOP")
+    text:SetHeight(size + 4)
+    return text
+  end
+  local caption = Line(10, C.dim, nil, -7)
+  local title = Line(13, C.text, DISPLAY, -21)
+  local function Rest()
+    edge:SetColor(unpack(C.edge))
+    shine:SetColor(unpack(C.none))
+    go:SetVertexColor(unpack(C.dim))
+  end
+  button:SetScript("OnEnter", function()
+    edge:SetColor(C.accent[1], C.accent[2], C.accent[3], 0.6)
+    shine:SetColor(unpack(C.hover))
+    go:SetVertexColor(unpack(C.accent))
+  end)
+  button:SetScript("OnLeave", Rest)
+  button:SetScript("OnHide", Rest)
+  button:SetScript("OnClick", onClick)
+  function button:SetChoice(mark, what, where)
+    icon:SetTexture(MEDIA .. mark)
+    caption:SetText(what)
+    title:SetText(where)
+  end
+  button:Hide()
+  return button
+end
+
 -- Saved positions -----------------------------------------------------------------
 
 function ns.UISettings(key)
@@ -929,12 +979,12 @@ tripBack:Hide()
 ns.tripBackButton = tripBack -- (for the tests)
 
 -- After a finished zone segment: go to the next one in the route.
-local nextButton = LinkButton(window, TEXT_WIDTH, L.UI_GO_TO_NEXT, function()
+local nextButton = CardButton(window, function()
   local nextGuide = ns.current.nextGuide
   if nextGuide then ns.ChooseGuide(nextGuide.id) end
 end)
 -- ...or the dungeon of your level, as a choice (the route doesn't send you there).
-local dungeonButton = LinkButton(window, TEXT_WIDTH, "", function()
+local dungeonButton = CardButton(window, function()
   local dungeon = ns.current.nextDungeon
   if dungeon then ns.ChooseGuide(dungeon.id) end
 end)
@@ -1135,21 +1185,9 @@ end
 local SUGGESTION_ROWS = 2
 local suggestRows = {}
 for i = 1, SUGGESTION_ROWS do
-  local row = CreateFrame("Button", nil, window)
-  row:SetSize(WIDTH - 2 * PAD + 8, 20)
-  row.background = ns.RoundedRect(row, 5, C.none)
-  row.text = Text(row, 11, C.dim)
-  row.text:SetJustifyV("MIDDLE")
-  row.text:SetWordWrap(false)
-  row.text:SetWidth(WIDTH - 2 * PAD)
-  row.text:SetPoint("LEFT", 4, 0)
-  row:SetScript("OnEnter", function(self) self.background:SetColor(unpack(C.hover)) end)
-  row:SetScript("OnLeave", function(self) self.background:SetColor(unpack(C.none)) end)
-  row:SetScript("OnClick", function(self)
+  suggestRows[i] = CardButton(window, function(self)
     if self.guideID then ns.ChooseGuide(self.guideID) end
   end)
-  row:Hide()
-  suggestRows[i] = row
 end
 
 -- The next talent point, while you have points to spend (Talents.lua). A click opens the
@@ -1369,18 +1407,15 @@ local function ApplyWidth(w)
   detail:SetWidth(width - 2 * PAD)
   rewardText:SetWidth(textWidth)
   jumpButton:SetWidth(textWidth)
-  nextButton:SetWidth(textWidth)
-  dungeonButton:SetWidth(textWidth)
+  nextButton:SetWidth(width - 2 * PAD)
+  dungeonButton:SetWidth(width - 2 * PAD)
   tripBack:SetWidth(textWidth)
   for _, row in ipairs(levelRows) do
     row:SetWidth(width - 2 * PAD + 8)
     row.text:SetWidth(textWidth)
   end
   for _, line in ipairs(lines) do line.text:SetWidth(textWidth) end
-  for _, row in ipairs(suggestRows) do
-    row:SetWidth(width - 2 * PAD + 8)
-    row.text:SetWidth(width - 2 * PAD)
-  end
+  for _, row in ipairs(suggestRows) do row:SetWidth(width - 2 * PAD) end
   talentRow:SetWidth(width - 2 * PAD + 8)
   talentRow.text:SetWidth(textWidth)
   trainerRow:SetWidth(width - 2 * PAD + 8)
@@ -1537,15 +1572,15 @@ local function Layout()
   nextButton:SetShown(showNextGuide)
   if showNextGuide then
     nextButton:ClearAllPoints()
-    nextButton:SetPoint("TOPLEFT", window, "TOPLEFT", TEXT_X, y - 6)
-    y = y - 6 - 18
+    nextButton:SetPoint("TOPLEFT", window, "TOPLEFT", PAD, y - 10)
+    y = y - 10 - nextButton:GetHeight()
   end
   local showDungeon = state.step == nil and state.nextDungeon ~= nil
   dungeonButton:SetShown(showDungeon)
   if showDungeon then
     dungeonButton:ClearAllPoints()
-    dungeonButton:SetPoint("TOPLEFT", window, "TOPLEFT", TEXT_X, y - (showNextGuide and 2 or 6))
-    y = y - (showNextGuide and 2 or 6) - 18
+    dungeonButton:SetPoint("TOPLEFT", window, "TOPLEFT", PAD, y - (showNextGuide and 6 or 10))
+    y = y - (showNextGuide and 6 or 10) - dungeonButton:GetHeight()
   end
 
   -- "Reach level N": the ways there, under the title (the step itself, so also collapsed).
@@ -1598,8 +1633,8 @@ local function Layout()
     row:SetShown(shown)
     if shown then
       row:ClearAllPoints()
-      row:SetPoint("TOPLEFT", window, "TOPLEFT", PAD - 4, y - (suggestionsShown == 0 and 12 or 2))
-      y = y - (suggestionsShown == 0 and 12 or 2) - 20
+      row:SetPoint("TOPLEFT", window, "TOPLEFT", PAD, y - 6)
+      y = y - 6 - row:GetHeight()
       suggestionsShown = suggestionsShown + 1
     end
   end
@@ -1937,7 +1972,7 @@ local function ObjectiveText(guide, step, objective, dimAll)
   -- (no "no fixed spot" when the window already says so, or when the game marks the quest)
   local quietSpot = not step.x or ns.GameMarkFor(step.quest) ~= nil
   local source = not objective.done and objective.index
-    and ns.ObjectiveSource(guide, step.quest, objective.index, NAME_CODE, DIM_CODE, quietSpot, MOB_CODE, ns.Underground(step))
+    and ns.ObjectiveSource(guide, step.quest, objective.index, NAME_CODE, DIM_CODE, quietSpot, MOB_CODE, ns.Underground(step) or step.now)
   local text = dimAll and (DIM_CODE .. objective.text) or objective.text
   if source then text = text .. "\n" .. DIM_CODE .. source end
   if dimAll or source then text = text .. "|r" end
@@ -2089,17 +2124,18 @@ end
 local viaShown = false
 
 -- What an objective is done by: "kill" (killing a creature, or an item only creatures drop),
--- "talk", or nil (anything else: an object to click, a vendor, a place).
+-- "talk", "mark" (a tower to mark with an item), or nil (anything else: an object to click, a vendor, a place).
 local function ObjectiveKind(where)
   if not where then return nil end
-  if where.kind == "kill" or where.kind == "talk" then return where.kind end
+  if where.slay then return "kill" end -- (killing first, then talking)
+  if where.kind == "kill" or where.kind == "talk" or where.kind == "mark" then return where.kind end
   if where.kind == "item" and (where.npcs or where.many) and not where.objects and not where.vendors
     and not where.pack and not where.parts then
     return "kill"
   end
   return nil
 end
-local KIND_MARK = { kill = "sword", talk = "talk" }
+local KIND_MARK = { kill = "sword", talk = "talk", mark = "target" }
 
 -- The mark of one objective's line (the stop of one quest's objectives).
 local function ObjectiveMark(guide, questID, index)
@@ -2148,6 +2184,10 @@ local function StepLine(guide, state, index, withObjectives)
     -- A quest that starts from an item: use it, or where to get it.
     local itemText = ns.ItemStartText(guide, step, nil, DIM_CODE, MOB_CODE) or ns.BookText(guide, step)
     if itemText then text = text .. "\n" .. DIM_CODE .. itemText .. "|r" end
+    -- (picked up inside a dungeon, in a stop that is the whole run: from whom)
+    if step.action == "accept" and step.npc and state.stop and ns.IsDungeonRun(guide, state.stop) then
+      text = text .. "\n" .. DIM_CODE .. L.STOP_TALK:format(ns.NpcName(guide, step.npc) or "?") .. "|r"
+    end
     if withObjectives then
       local left = {}
       for _, objective in ipairs(Objectives(guide, step, false, DIM_CODE)) do
@@ -2276,6 +2316,8 @@ local function ShowStop(guide, state)
   viaShown = via and true or false
   if via then
     AddLine("chevron", C.accent, ns.ViaText(via.kind), C.text, true, "via:" .. via.index)
+  elseif not skip and not state.travel and ns.WayText and ns.WayText() then
+    AddLine("chevron", C.accent, ns.WayText(), C.text, true, "way")
   elseif state.passage then
     AddLine("chevron", C.accent, PassageText(state.passage), C.text, true)
   end
@@ -2384,7 +2426,7 @@ local function ShowStop(guide, state)
     if tips then AddLine(nil, nil, tips, C.dim) end
   else
     stopTitle:SetText(ns.StopTitle(guide, stop))
-    detail:SetText(first.action ~= "complete" and parts.place or "")
+    detail:SetText(first.action ~= "complete" and not ns.IsDungeonRun(guide, stop) and parts.place or "")
     -- (the lines waiting for a chain you missed: out, when the stop has something else; the row under
     -- the stop says which chain opens them)
     local others = false
@@ -2393,7 +2435,7 @@ local function ShowStop(guide, state)
     end
     for index = stop.first, stop.last do
       if not (others and state.status[index] == ns.SKIPPED and state.reason[index] == "blocked") then
-        StepLine(guide, state, index, first.action == "complete")
+        StepLine(guide, state, index, guide.steps[index].action == "complete")
       end
     end
   end
@@ -2444,7 +2486,7 @@ local function ShowStop(guide, state)
   end
 
   -- Inside a dungeon: it is made for a group of five.
-  if first.dungeon and first.action == "complete" then
+  if ns.IsDungeonRun(guide, stop) then
     AddLine(nil, nil, L.UI_GROUP_DUNGEON, C.dim)
   end
   -- A flight master right here whose flight path you don't have yet.
@@ -2553,18 +2595,19 @@ local function Render(state)
     detail:SetTextColor(unpack(C.text))
     if guide then
       stopTitle:SetText(ns.GuideTitle(guide))
-      local text = ns.FinishedText(guide)
+      local text = Hex(C.done) .. ns.FinishedText(guide) .. "|r"
       local nextGuide = state.nextGuide
       local dungeon = state.nextDungeon
       if nextGuide and dungeon then
         text = text .. "\n\n" .. L.NEXT_CHOOSE
-      elseif nextGuide then
-        text = text .. "\n\n" .. L.NEXT_IN_ROUTE:format(ns.GuideTitle(nextGuide), ns.GuideLevels(nextGuide))
       end
-      nextButton:SetLabel(dungeon and nextGuide
-        and L.UI_GO_TO_NEXT_NAMED:format(ns.GuideTitle(nextGuide), ns.GuideLevels(nextGuide)) or L.UI_GO_TO_NEXT)
-      dungeonButton:SetLabel(dungeon
-        and L.UI_GO_TO_DUNGEON:format(ns.GuideTitle(dungeon), ns.GuideLevels(dungeon)) or "")
+      if nextGuide then
+        nextButton:SetChoice(nextGuide.kind == "dungeon" and "dungeon" or "levelup",
+          L.UI_GO_TO_NEXT_NAMED:format(ns.GuideLevels(nextGuide)), ns.GuideTitle(nextGuide))
+      end
+      if dungeon then
+        dungeonButton:SetChoice("dungeon", L.UI_GO_TO_DUNGEON:format(ns.GuideLevels(dungeon)), ns.GuideTitle(dungeon))
+      end
       detail:SetText(text)
     elseif state.mapID then
       stopTitle:SetText(ns.ZoneName(state.mapID))
@@ -2580,15 +2623,16 @@ local function Render(state)
   -- "Reach level N": the ways there.
   FillLevelRows(guide, state)
 
-  -- "Dungeon: Excavation Site: Wetlands, level 28-31, 3 open"
+  -- "Dungeon, level 28-31, 3 open" / "Excavation Site: Wetlands"
   for i, row in ipairs(suggestRows) do
     local suggestion = state.suggestions and state.suggestions[i]
     row.guideID = suggestion and suggestion.guide.id
     if suggestion then
       local g = suggestion.guide
-      local label = suggestion.kind == "dungeon" and L.SUGGEST_DUNGEON or L.SUGGEST_CLASS
-      row.text:SetText(L.SUGGEST_ROW:format(label, "|cffead9b5" .. ns.GuideTitle(g) .. "|r",
-        ns.GuideLevels(g), L.SUGGEST_OPEN:format(suggestion.open)))
+      local inDungeon = suggestion.kind == "dungeon"
+      row:SetChoice(inDungeon and "dungeon" or "shield",
+        L.SUGGEST_ROW:format(inDungeon and L.SUGGEST_DUNGEON or L.SUGGEST_CLASS, ns.GuideLevels(g),
+          L.SUGGEST_OPEN:format(suggestion.open)), ns.GuideTitle(g))
     end
   end
 

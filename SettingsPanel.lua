@@ -1740,7 +1740,7 @@ RefreshGuides = function()
       local row = Row(i)
       row:SetWidth(listWidth)
       row.text:SetWidth(listWidth - LABEL_X - 120)
-      local done, total = ns.GetGuideProgress(guide)
+      local done, total, all = ns.GetGuideProgress(guide)
       local finished = total > 0 and done >= total
       row.guideID, row.where = guide.id, nil
       row.selected = guide == followed
@@ -1753,16 +1753,16 @@ RefreshGuides = function()
       if finished then
         row.icon:SetTexture(ns.MEDIA .. "check")
         row.icon:SetVertexColor(unpack(C.done))
-        row.note:SetText("")
       elseif done > 0 then
         row.icon:SetTexture(ns.MEDIA .. "ring")
         row.icon:SetVertexColor(unpack(C.accent))
-        row.note:SetText(L.GUIDES_STEPS:format(done, total))
       else
         row.icon:SetTexture(ns.MEDIA .. (guide.kind == "dungeon" and "objective" or "ring"))
         row.icon:SetVertexColor(unpack(C.muted))
-        row.note:SetText("")
       end
+      -- (the steps on every guide, started or not, finished or not)
+      if total == 0 then total = all end -- (all of it waits for a chain)
+      row.note:SetText(total > 0 and L.GUIDES_STEPS:format(done, total) or "")
       row:Show()
     elseif rows[i] then
       rows[i]:Hide()

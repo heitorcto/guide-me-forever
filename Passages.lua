@@ -398,6 +398,9 @@ end
 function ns.PassageFor(state)
   local guide, step = state.guide, state.step
   if not (guide and step and step.x) or state.travel then return nil end
+  -- (a dungeon's door, often deep in a cave, and the inside of a mountain with a way of its own,
+  -- Ways.lua: the door you came in by is not the way)
+  if step.dungeon or (ns.NearWayTo and ns.NearWayTo(ns.StepMap(guide, step), step.x / 100, step.y / 100)) then return nil end
   local here = last
   if not here then return nil end
   local mapID = ns.StepMap(guide, step)

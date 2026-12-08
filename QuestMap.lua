@@ -604,6 +604,16 @@ function ns.QuestMapDebugInfo()
   }
 end
 
+-- True when a quest asks for more reputation than you have: its NPC doesn't offer it yet.
+-- False when it asks for none or the game can't tell.
+function ns.QuestNeedsReputation(questID)
+  local data = Data()
+  local q = data and data.quests[questID]
+  if not (q and q.rep) then return false end
+  local value = Api.GetReputation(q.rep[1])
+  return value ~= nil and value < q.rep[2]
+end
+
 -- For the Gear tab (Gear.lua): what a quest is for this character now (QuestState: nil when not
 -- for you, "done", "ready", "active", "available", "trivial", "level", "locked") and its name, in
 -- a context made now. A quest gives gear while it isn't done and could still be yours.

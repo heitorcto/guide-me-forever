@@ -612,7 +612,7 @@ function ns.GetGuideProgress(guide)
       if all then done = done + 1 end
     end
   end
-  return done, total
+  return done, total, #stops
 end
 
 -- nil = none yet (ns.SelectGuide takes the zone's once and keeps it). A guide picked starts at its first step still to
@@ -892,6 +892,8 @@ local function StepStatus(guide, step, ctx, index)
     if GroupOff(guide, questID) then return SKIPPED, "group" end
     -- You talked to the NPC and it didn't offer the quest (Offers.lua).
     if ctx.notOffered[questID] then return SKIPPED, "notOffered" end
+    -- The NPC wants a better reputation first; the step comes back with it.
+    if ns.QuestNeedsReputation and ns.QuestNeedsReputation(questID) then return SKIPPED, "reputation" end
     if OpensLater(quest, questID, ctx) then return SKIPPED, "opensLater" end
     -- Class guides list every class quest from level 1; leave out the ones far below you
     -- (zone and dungeon guides keep them: you may want to finish an old area on purpose).
@@ -1216,6 +1218,7 @@ function ns.StatusText(guide, step, status, reason)
     blocked = L.REASON_BLOCKED,
     notOffered = L.REASON_NOT_OFFERED,
     opensLater = L.REASON_OPENS_LATER,
+    reputation = L.QMAP_REPUTATION,
     notOnQuest = L.REASON_NOT_ON_QUEST,
     waiting = L.REASON_WAITING,
     trivial = L.REASON_TRIVIAL,
@@ -1663,7 +1666,8 @@ local function DeferTrip(guide, index, pending, mapID, held)
   if guide.kind ~= "zone" or not mapID or Api.IsInInstance() then return index end
   if not (guide.mapID and ns.IsMapInside(mapID, guide.mapID)) then return index end
   local step = guide.steps[index]
-  if not step or IsHere(guide, step, mapID) then return index end
+  -- (step.now: worked across the border on purpose, right after the pick-up)
+  if not step or step.now or IsHere(guide, step, mapID) then return index end
   local here
   for _, p in ipairs(pending) do
     local later = guide.steps[p]
@@ -1923,6 +1927,8 @@ end
 
 -- "Go to Dun Morogh" while the next step is in another zone.
 function ns.TravelTitle(guide, step)
+  -- (a step inside a dungeon: the dungeon, not the zone its door is in)
+  if step and step.dungeon then return L.TRAVEL_TITLE:format(ns.DungeonName(guide, step.dungeon)) end
   return L.TRAVEL_TITLE:format(ns.ZoneName(step and ns.StepMap(guide, step) or guide.mapID))
 end
 
@@ -2121,6 +2127,11 @@ end
 function ns.ObjectiveLine(guide, questID, n, objective, mobCode, restCode)
   local text = objective.text
   local place = ns.ObjectivePlace(guide, questID, n)
+  -- A tower to mark with the quest's item (All Along the Watchtowers): the game's line reads as
+  -- something to kill ("0/1 Tower Two marked").
+  if text and place and place.kind == "mark" then
+    return L.OBJECTIVE_MARK_TOWER:format(n, text:match("%d+%s*/%s*%d+") or "0/1")
+  end
   if not (text and place and place.kind == "kill" and place.npcs and #place.npcs > 0) then return text end
   if objective.type and objective.type ~= "monster" then return text end
   local count, name = text:match("^(%d+%s*/%s*%d+)%s+(.+)$")
@@ -2455,7 +2466,7 @@ function ns.ObjectiveSource(guide, questID, n, nameCode, restCode, quietSpot, mo
   end
   if place.kind == "item" and place.pack and Api.GetItemCount(place.pack) > 0 then
     -- Inside an item in your bags: open it there.
-    parts[#parts + 1] = L.FROM_PACK:format(packName)
+    parts[#parts + 1] = (place.join and L.FROM_JOIN or L.FROM_PACK):format(packName)
   elseif place.kind == "item" and place.pack then
     -- Inside an item that drops somewhere (the Gnarlpine Necklace from Ferocitas), or the
     -- quest's own item, gone from your bags.
@@ -2463,7 +2474,7 @@ function ns.ObjectiveSource(guide, questID, n, nameCode, restCode, quietSpot, mo
     local objects = NameList(place.objects, guide, "objects", nameCode, restCode)
     if mobs or objects then
       parts[#parts + 1] = L.USE_DROPS:format(packName, mobs or objects)
-      parts[#parts + 1] = L.PACK_THEN_OPEN
+      parts[#parts + 1] = place.join and L.PACK_THEN_JOIN or L.PACK_THEN_OPEN
     elseif place.packOwn then
       parts[#parts + 1] = L.FROM_PACK_GONE:format(packName)
     else
@@ -2490,14 +2501,16 @@ function ns.ObjectiveSource(guide, questID, n, nameCode, restCode, quietSpot, mo
         all = false
         local mobs = NameList(part.npcs, guide, "npcs", mobCode or nameCode, restCode)
         local objects = NameList(part.objects, guide, "objects", nameCode, restCode)
-        if objects then parts[#parts + 1] = L.PART_CLICK:format(item, objects)
+        if objects == item then parts[#parts + 1] = L.FROM_OBJECTS:format(item) -- (the piece itself, on the ground)
+        elseif objects then parts[#parts + 1] = L.PART_CLICK:format(item, objects)
         elseif mobs then parts[#parts + 1] = L.USE_DROPS:format(item, mobs) end
       end
     end
     local tool = ns.ItemName(guide, place.tool)
     if nameCode then tool = nameCode .. tool .. restCode end
     local objects = NameList(place.objects, guide, "objects", nameCode, restCode)
-    if objects then parts[#parts + 1] = (all and L.PARTS_USE_NOW or L.PARTS_THEN_USE):format(tool, objects) end
+    if objects then parts[#parts + 1] = (all and L.PARTS_USE_NOW or L.PARTS_THEN_USE):format(tool, objects)
+    elseif place.join then parts[#parts + 1] = (all and L.FROM_JOIN or L.PARTS_THEN_JOIN):format(tool) end
   elseif place.kind == "item" then
     local mobs = NameList(place.npcs, guide, "npcs", mobCode or nameCode, restCode)
     if mobs then parts[#parts + 1] = (place.many and not placed and L.FROM_MANY or L.FROM_DROPS):format(mobs) end
@@ -2519,9 +2532,27 @@ function ns.ObjectiveSource(guide, questID, n, nameCode, restCode, quietSpot, mo
     elseif objects then
       parts[#parts + 1] = L.USE_CLICK:format(objects)
     end
+  elseif place.kind == "talk" then
+    -- Talking to the quest's own NPC: who, and for a story that it starts in the conversation
+    -- (07/12/2026, Royal Historian Archesonus: the window only said "no known spot"). The quest's
+    -- words tell the talks from the fights, waits and escorts the data lists the same way.
+    local quest = guide.quests and guide.quests[questID]
+    local words = quest and quest.objective and quest.objective:lower() or ""
+    local who = NameList(place.npcs or place.marks, guide, "npcs", nameCode, restCode)
+    -- (who only shows up once you kill these)
+    local slay = NameList(place.slay, guide, "npcs", mobCode or nameCode, restCode)
+    if slay then parts[#parts + 1] = L.TALK_SLAY_FIRST:format(slay, who or "?") end
+    if who and (words:find("^listen") or words:find("^hear ") or words:find("and listen to")) then
+      parts[#parts + 1] = L.TALK_LISTEN:format(who)
+    elseif who and place.gossip then
+      parts[#parts + 1] = L.TALK_OPTION:format(who)
+    elseif who and words:find("^speak") then
+      parts[#parts + 1] = L.TALK_TO:format(who)
+    end
   end
   -- Zone guides mark the places on the map; say so when there is none to mark.
-  if guide.kind == "zone" and not quietSpot and not place.pack and not (place.spots and #place.spots > 0) then
+  if guide.kind == "zone" and place.kind ~= "talk" and not quietSpot and not placed and not place.pack and not place.join
+    and not (place.spots and #place.spots > 0) then
     parts[#parts + 1] = L.NO_FIXED_SPOT
   end
   if #parts == 0 then return nil end
@@ -2582,8 +2613,12 @@ function ns.PackToOpen(guide, step)
   for n, place in pairs(quest.where) do
     local finished = objectives and objectives[n] and objectives[n].finished
     if not finished and (not only or only[n]) then
-      if not place.pack or Api.GetItemCount(place.pack) == 0 then return nil end
-      pack = pack or place.pack
+      local item = place.pack or place.join and place.tool -- (pieces joined by using one)
+      if not item or Api.GetItemCount(item) == 0 then return nil end
+      for _, part in ipairs(place.parts or {}) do
+        if Api.GetItemCount(part.item) == 0 then return nil end
+      end
+      pack = pack or item
     end
   end
   return pack
@@ -2794,6 +2829,8 @@ local function Together(guide, first, step)
   -- (a reputation step is a stop of its own: Reputation.lua)
   if first.action == "rep" or step.action == "rep" then return false end
   if ns.StepMap(guide, first) ~= ns.StepMap(guide, step) or first.dungeon ~= step.dungeon then return false end
+  -- (a dungeon's run: what you pick up inside goes with what you do there, in one stop)
+  if first.dungeon and first.action == "accept" and (step.action == "accept" or step.action == "complete") then return true end
   if IsTalk(first) ~= IsTalk(step) then return false end
   if IsTalk(step) then
     return (step.npc ~= nil and step.npc == first.npc) or (step.object ~= nil and step.object == first.object)
@@ -2821,9 +2858,24 @@ function ns.GetStops(guide)
   return stops, stopOf
 end
 
+-- A stop inside a dungeon that is more than a talk with one NPC.
+function ns.IsDungeonRun(guide, stop)
+  local first = guide.steps[stop.first]
+  if not first.dungeon then return false end
+  for i = stop.first, stop.last do
+    local step = guide.steps[i]
+    if step.action == "complete" or step.npc ~= first.npc or step.object ~= first.object then return true end
+  end
+  return false
+end
+
 -- "Talk to Rhag Garmason", "Objectives around here", "Inside: Blackfathom Deeps".
 function ns.StopTitle(guide, stop)
   local first = guide.steps[stop.first]
+  -- (a dungeon's run that starts with a quest picked up inside)
+  if ns.IsDungeonRun(guide, stop) and stop.last > stop.first then
+    return L.STEP_IN_DUNGEON:format(ns.DungeonName(guide, first.dungeon))
+  end
   if first.action == "prof" then return ns.ProfessionStepText(guide, first) end
   if first.action == "level" then return L.LEVEL_TITLE:format(first.level) end
   if first.action == "rep" then return ns.RepStepTitle(guide, first) end
@@ -2845,6 +2897,7 @@ function ns.StopSummary(guide, stop)
   local count = stop.last - stop.first + 1
   local first = guide.steps[stop.first]
   if count == 1 then return ns.ShortStep(guide, first) end
+  if IsTalk(first) and ns.IsDungeonRun(guide, stop) then return ns.StopTitle(guide, stop) end
   if IsTalk(first) then
     local quests, unique = {}, 0
     for i = stop.first, stop.last do
@@ -2987,7 +3040,8 @@ local function HandInOnTheWay(guide, index, pending, status, mapID, held)
   local best, bestYards
   for _, p in ipairs(pending) do
     local later = guide.steps[p]
-    if p ~= index and later.x and not (held and held[p])
+    -- (not one inside a dungeon: its point is the door, and it is for the run)
+    if p ~= index and later.x and not later.dungeon and not (held and held[p])
       and (later.action == "turnin" or (later.action == "accept" and p > index and HandedInThere(p))) then
       local yards = StepYards(guide, later, mapID)
       if yards and yards <= HANDIN_NEAR_YARDS and (not current or yards < current)
@@ -3834,7 +3888,10 @@ local function RefreshNow()
   -- moves around): first get there. Not while inside an instance.
   local step = state.step
   state.inInstance = Api.IsInInstance()
-  if guide and step and step.x and mapID and not state.inInstance
+  -- (inside a mountain with gates in two zones, near it: the way in, not a trip; Ways.lua)
+  local byWay = guide and step and step.x and mapID and ns.NearWayTo
+    and ns.NearWayTo(ns.StepMap(guide, step), step.x / 100, step.y / 100)
+  if guide and step and step.x and mapID and not state.inInstance and not byWay
     and not ns.IsMapInside(mapID, ns.StepMap(guide, step)) then
     -- Flights, tram, boats, hearthstone, a capital's gate (Travel.lua); nil when walking is
     -- as good.
@@ -3865,7 +3922,7 @@ local function RefreshNow()
     -- (or on the other side of the water from an island, however close: by boat, Travel.lua)
     local px, py = Api.GetPlayerPosition(mapID)
     local apart = px and ns.IslandApart and ns.IslandApart(mapID, px, py, ns.StepMap(guide, step), step.x / 100, step.y / 100)
-    if (yards and yards > FAR_STEP_YARDS) or Api.IsOnTaxi() or apart then
+    if (yards and yards > FAR_STEP_YARDS and not byWay) or Api.IsOnTaxi() or apart then
       local route = ns.PlanRoute(state)
       if route then state.route, state.routeHint = route, true end
     end
@@ -4273,7 +4330,7 @@ local function HasItemStarts(guide)
         break
       end
       for _, place in pairs(quest and quest.where or {}) do
-        if place.kind == "use" or place.parts then has = true end
+        if place.kind == "use" or place.parts or place.pack then has = true end
       end
       if has then break end
     end

@@ -6,7 +6,7 @@
 ## Notes-frFR: Guide de montée en niveau gratuit pour WoW Forever
 ## Notes-esES: Guía de subida de nivel gratuita para WoW Forever
 ## Notes-esMX: Guía de subida de nivel gratuita para WoW Forever
-## Version: 2.1.0
+## Version: 2.2.2
 ## X-License: GPL-3.0
 ## IconTexture: Interface\AddOns\GuideMe\media\icon
 ## SavedVariables: GuideMeDB, GuideMeAuctionDB
@@ -31,7 +31,9 @@ Data\Floors.lua
 Floors.lua
 Passages.lua
 Data\Paths.lua
+Data\Ways.lua
 Paths.lua
+Ways.lua
 Trainer.lua
 Data\Professions.lua
 Data\GatherRoutes.lua

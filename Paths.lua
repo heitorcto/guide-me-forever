@@ -992,6 +992,12 @@ function ns.FollowPath(target)
   if not (target and ns.PATHS) or target.sample or target.final then return target end
   if ns.GetSetting and ns.GetSetting("walkPaths") == false then return target end
   if Api.IsOnTaxi() then return target end
+  -- Inside a mountain: its own way (Ways.lua), or the gate, over land like any target.
+  if ns.FollowWay then
+    local point, asIs = ns.FollowWay(target)
+    if point and asIs then return point end
+    target = point or target
+  end
   local mapID = Api.GetPlayerMapID()
   if not mapID then return target end
   local px, py = Api.GetPlayerPosition(mapID)

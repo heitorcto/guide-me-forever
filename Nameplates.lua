@@ -147,6 +147,8 @@ local function Collect(state)
           or (place.kind == "use" and ns.UseNeedsItems(place, step.quest, n))) then
           Want(place.npcs)
           Want(place.marks)
+        elseif not done and (not only or only[n]) then
+          Want(place.slay) -- (killed for who you talk to to show up)
         end
       end
     elseif pending and step.action == "accept" and step.item and step.drops then

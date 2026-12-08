@@ -286,6 +286,8 @@ local function StopTargets(state)
           if left and (not only or only[n]) and (place.kind == "kill" or place.kind == "item"
             or (place.kind == "use" and ns.UseNeedsItems(place, s.quest, n))) then
             for _, id in ipairs(place.npcs or {}) do Add(id) end
+          elseif left and (not only or only[n]) then
+            for _, id in ipairs(place.slay or {}) do Add(id) end -- (killed for who you talk to to show up)
           end
         end
       end

@@ -427,7 +427,8 @@ function ns.ProfessionTrainers(skill, upTo)
   local pn, pw, pc = PlayerYards()
   local list = {}
   for _, trainer in ipairs(data.professionTrainers or {}) do
-    if trainer.skill == skill and ns.TrainerCap(trainer) >= upTo and ForFaction(trainer, faction) then
+    -- (lacks: the one rank this trainer does not teach)
+    if trainer.skill == skill and ns.TrainerCap(trainer) >= upTo and trainer.lacks ~= upTo and ForFaction(trainer, faction) then
       list[#list + 1] = { trainer = trainer, distance = DistanceTo(trainer, pn, pw, pc) }
     end
   end

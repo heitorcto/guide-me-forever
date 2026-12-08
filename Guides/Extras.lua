@@ -285,6 +285,8 @@ ptBR = [[return {
 ["Velma Warnam"]="Vilma Warnam",
 ["Veron Amberstill"]="Veron Ambarmanso",
 ["Wet Job"]="Trabalho suado",
+["Your First Mechanostrider"]="Seu primeiro mecanostruz",
+["Your First Riding Ram"]="Seu primeiro carneiro de montaria",
 ["Your First Riding Raptor"]="Seu primeiro raptor de montaria",
 ["Zachariah Post"]="Zacarias Pústulo",
 }]],

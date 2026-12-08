@@ -349,6 +349,21 @@ end
 -- target without a guide update).
 function ns.ForgetNavTarget() navTime = -math.huge end
 
+-- Who only a ghost can see (Franclorn Forgewright, in Blackrock Mountain): dead near them with a
+-- step of theirs to do, the arrow goes to them before the corpse.
+local GHOST_NPCS = { [8888] = true }
+local GHOST_YARDS = 1000
+
+local function TalksToGhosts(corpse)
+  local state = ns.current
+  local guide, step = state and state.guide, state and state.step
+  if not (guide and step and step.x and GHOST_NPCS[step.npc or 0] and state.stepStatus == ns.PENDING) then return false end
+  local north, west, continent = Api.MapToWorld(ns.StepMap(guide, step), step.x / 100, step.y / 100)
+  local cNorth, cWest, cContinent = Api.MapToWorld(corpse.mapID, corpse.x, corpse.y)
+  return north ~= nil and cNorth ~= nil and continent == cContinent
+    and (north - cNorth) ^ 2 + (west - cWest) ^ 2 <= GHOST_YARDS * GHOST_YARDS
+end
+
 NavTarget = function()
   if Api.IsGhost() then
     -- You died as the route said (a shortcut): the spirit healer, not the corpse.
@@ -358,7 +373,7 @@ NavTarget = function()
         arriveAt = ARRIVE_CORPSE }
     end
     local corpse = CorpseTarget()
-    if corpse then return corpse end
+    if corpse and not TalksToGhosts(corpse) then return corpse end
   end
   return ns.StepTarget()
 end
