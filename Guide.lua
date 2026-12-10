@@ -107,7 +107,13 @@ function ns.GuideTitle(guide)
   if guide.kind == "dungeon" or guide.kind == "extra" then return ns.Localized(guide.title) or "?" end
   -- (a reputation guide, Guides/Reputations.lua: the faction's name as the game says it)
   if guide.kind == "reputation" then return ns.RepFactionName(guide, guide.repFaction) end
+  -- (the level 60 mount's own guide: "Montaria do 60: Corcel Infernal de Xoroth")
+  if guide.kind == "class" and guide.mount then
+    return L.CLASS_MOUNT_GUIDE:format(L["CLASS_MOUNT_NAME_" .. tostring(guide.class)] or ns.QuestTitle(guide, guide.mount) or "?")
+  end
   if guide.kind == "class" then return L.CLASS_GUIDE:format(Api.GetClassName(guide.class)) end
+  -- (a missed chain's own guide: "Corrente de A bruxa má", ns.ChainGuide below)
+  if guide.kind == "chain" then return L.CHAIN_GUIDE_TITLE:format(ns.QuestTitle(guide, guide.forQuest) or "?") end
   local zone = ns.ZoneName(guide.mapID)
   -- (a loremaster guide, Guides/Loremaster.lua: every quest of a zone)
   if guide.kind == "loremaster" then return L.LORE_TITLE:format(zone or "?") end
@@ -264,6 +270,8 @@ end
 -- from 14 to 15/11/2026 ("alliance-stranglethorn-2+": ChapterIDs, below, moves it once).
 function ns.GuideByID(id)
   if not id then return nil end
+  -- (a missed chain's own guide, made in the game: ns.ChainGuide)
+  if id:sub(1, 6) == "chain-" then return ns.ChainGuideByID and ns.ChainGuideByID(id) end
   local byID = Ways().byID
   local guide = byID[id] or byID[id .. "-1"] or byID[(id:gsub("%+$", ""))]
   -- (a loremaster guide is compiled the first time it is asked for: Locales.lua)
@@ -624,6 +632,7 @@ function ns.ChooseGuide(id)
   ns.charDB.chosenGuide = id
   ns.charDB.chainReturn = nil -- (a guide you pick: no going back after a missed chain)
   ns.charDB.ridingReturn = nil -- (nor after learning to ride: Riding.lua)
+  ns.charDB.mountReturn = nil -- (nor to the level 60 mount's guide: ns.MountCare)
   -- (a guide picked in the list leaves the profession guide: ProfGuide.lua)
   ns.charDB.craftGuide, ns.charDB.profTrip = nil, nil
   if ns.UpdateShoppingList then ns.UpdateShoppingList() end
@@ -646,6 +655,7 @@ local questsVersion = 0
 local SUGGEST_EVERY = 20
 local suggestionsKept = { at = -math.huge }
 local nextKept = { at = -math.huge } -- (where to go after a finished guide: ns.Refresh)
+local classKept = { at = -math.huge } -- (the dungeon guide with your class's quests, after a finished class guide)
 
 -- A repeatable quest (quests[id].repeatable) is never marked done by the game: once you hand it
 -- in, the character keeps it (charDB.repeatablesDone), or the guide would send you back to it
@@ -802,7 +812,6 @@ local function IsBlocked(guide, questID, ctx)
 end
 
 local DONE, SKIPPED, PENDING = "done", "skipped", "pending"
-local CLASS_TRIVIAL_LEVELS = 10
 ns.DONE, ns.SKIPPED, ns.PENDING = DONE, SKIPPED, PENDING
 
 -- True while a quest's prerequisites (from the data, or learned in the game: Offers.lua)
@@ -895,12 +904,8 @@ local function StepStatus(guide, step, ctx, index)
     -- The NPC wants a better reputation first; the step comes back with it.
     if ns.QuestNeedsReputation and ns.QuestNeedsReputation(questID) then return SKIPPED, "reputation" end
     if OpensLater(quest, questID, ctx) then return SKIPPED, "opensLater" end
-    -- Class guides list every class quest from level 1; leave out the ones far below you
-    -- (zone and dungeon guides keep them: you may want to finish an old area on purpose).
-    if guide.kind == "class" and quest and quest.level and quest.level > 0
-      and quest.level <= ctx.level - CLASS_TRIVIAL_LEVELS then
-      return SKIPPED, "trivial"
-    end
+    -- (a class guide shows every class quest you haven't done, also the ones far below you: 10/12/2026,
+    -- the user at 60 without the felhunter, whose Tome of the Cabal is a level 30 quest)
     return PENDING
   end
 
@@ -1117,7 +1122,10 @@ local function TravelPassed(guide, status, reason)
   local ahead = {} -- zones of the later steps of this trip, and of the first quest after it
   for i = #guide.steps, 1, -1 do
     local step = guide.steps[i]
-    if ns.IsTravelStep(step) then
+    if step.action == "task" or (step.action == "buy" and step.keep) then
+      -- (a task belongs to its quest, not to the trip: done with it, ns.TravelStepStatus; so does
+      -- the purchase of what a task drinks)
+    elseif ns.IsTravelStep(step) then
       if step.action == "sethearth" then
         if status[i] == PENDING and laterHome then status[i], reason[i] = DONE, "passed" end
         if status[i] == DONE then laterHome = true end
@@ -1221,7 +1229,6 @@ function ns.StatusText(guide, step, status, reason)
     reputation = L.QMAP_REPUTATION,
     notOnQuest = L.REASON_NOT_ON_QUEST,
     waiting = L.REASON_WAITING,
-    trivial = L.REASON_TRIVIAL,
     notNeeded = L.REASON_NOT_NEEDED,
     levelLater = L.REASON_LEVEL_LATER,
     noItem = L.REASON_NO_ITEM,
@@ -1864,6 +1871,9 @@ end
 -- Returns the guide (or nil) and the player's map ID.
 function ns.SelectGuide()
   local mapID = Api.GetPlayerMapID()
+  -- (a missed chain you went to do: its own guide, until it is done: ns.ChainGuide)
+  local chain = ns.ChainGuide and ns.ChainGuide()
+  if chain then return chain, mapID end
   -- (first the chosen one: a loremaster guide is compiled when asked for, and then it is listed)
   local chosen = ns.GuideByID(ns.GetChosenGuide())
   local list = ns.GetGuideList()
@@ -1944,7 +1954,7 @@ local function OpenQuests(view, level)
     local step = view.steps[index]
     local quest = view.quests[step.quest]
     local questLevel = quest and (quest.minLevel or quest.level) or 0
-    if questLevel <= level + SUGGEST_LEVELS_ABOVE and not quests[step.quest] then
+    if step.quest and questLevel <= level + SUGGEST_LEVELS_ABOVE and not quests[step.quest] then
       quests[step.quest] = true
       count = count + 1
     end
@@ -2202,7 +2212,8 @@ function ns.StepTips(step)
   for _, tip in ipairs(tips) do
     if not (tip.classes and classBit) or HasFlag(tip.classes, classBit) then
       list = list or {}
-      list[#list + 1] = ns.Localized(tip[1]) or tip[1]
+      -- (`how`: what the step itself asks, "Use X on Y", shown as part of the step, not as a tip)
+      list[#list + 1] = { text = ns.Localized(tip[1]) or tip[1], how = tip.how }
     end
   end
   return list
@@ -2254,8 +2265,8 @@ local function StopPlaces(guide, state)
   for i = stop.first, stop.last do
     local step = guide.steps[i]
     local quest = guide.quests[step.quest]
-    if step.action == "complete" and state.status[i] == PENDING and ns.PackToOpen(guide, step) then
-      -- (done from the bags: no place)
+    if step.action == "complete" and state.status[i] == PENDING and (ns.PackToOpen(guide, step) or ns.MarketToBuy(guide, step)) then
+      -- (done from the bags, or bought at the auction house: no place)
     elseif step.action == "complete" and state.status[i] == PENDING then
       local before = #places
       if ns.Underground(step) then
@@ -2274,7 +2285,7 @@ local function StopPlaces(guide, state)
         end
         -- (the places are on the guide's zone, in its map numbers: never the step's `map`, a city
         -- or the next zone)
-        local home = guide.mapID
+        local home = quest.whereMap or guide.mapID -- (a chain's guide: the map of the guide it came from)
         for n, place in pairs(quest.where) do
           local finished = objectives and objectives[n] and objectives[n].finished
           if not finished and (not only or only[n]) then
@@ -2511,6 +2522,10 @@ function ns.ObjectiveSource(guide, questID, n, nameCode, restCode, quietSpot, mo
     local objects = NameList(place.objects, guide, "objects", nameCode, restCode)
     if objects then parts[#parts + 1] = (all and L.PARTS_USE_NOW or L.PARTS_THEN_USE):format(tool, objects)
     elseif place.join then parts[#parts + 1] = (all and L.FROM_JOIN or L.PARTS_THEN_JOIN):format(tool) end
+  elseif place.kind == "item" and place.market then
+    -- Made by a profession, and next to nothing drops it (where[n].market, the skill line;
+    -- 10/12/2026, the Gold Bar of the warlock's Bloodrobe: "Click Battered Chest or Solid Chest").
+    parts[#parts + 1] = L.FROM_MARKET:format(ns.ProfessionName and ns.ProfessionName(place.market) or "?")
   elseif place.kind == "item" then
     local mobs = NameList(place.npcs, guide, "npcs", mobCode or nameCode, restCode)
     if mobs then parts[#parts + 1] = (place.many and not placed and L.FROM_MANY or L.FROM_DROPS):format(mobs) end
@@ -2622,6 +2637,39 @@ function ns.PackToOpen(guide, step)
     end
   end
   return pack
+end
+
+-- The item the step still needs that is bought at the auction house (where[n].market: every
+-- objective left is one), or nil.
+function ns.MarketToBuy(guide, step)
+  if not (step and step.action == "complete" and step.quest) then return nil end
+  local quest = guide.quests and guide.quests[step.quest]
+  if not (quest and quest.where) then return nil end
+  local objectives = Api.GetQuestObjectives(step.quest)
+  local only
+  if step.objectives then
+    only = {}
+    for _, n in ipairs(step.objectives) do only[n] = true end
+  end
+  local market
+  for n, place in pairs(quest.where) do
+    local finished = objectives and objectives[n] and objectives[n].finished
+    if not finished and (not only or only[n]) then
+      if not place.market then return nil end
+      market = market or n
+    end
+  end
+  return market
+end
+
+-- The auctioneer to go to, kept a while (ns.WhereChoose weighs the trips: not every update).
+local marketKept = { at = -100 }
+local function NearestAuctioneer()
+  local now = Api.GetTime()
+  if now - marketKept.at >= 20 then
+    marketKept.point, marketKept.at = ns.WhereChoose and ns.WhereChoose("auction"), now
+  end
+  return marketKept.point
 end
 
 -- The empty item to use on a corpse for the step (where[n].fill),
@@ -3022,13 +3070,17 @@ end
 -- once you bring Highway Robbery, not on a trip back later. Not a step that waits because you are
 -- below its level (held), nor on a flight.
 local HANDIN_NEAR_YARDS = 80
+-- Once chosen, the hand-in holds this far (09/12/2026, the user at Everlook: Nami 72 yards from
+-- the flight master, and a few steps toward her building took the window back to the flight).
+local HANDIN_KEEP_YARDS = 200
 -- (a stone kept for later is said when it would save at least this now)
 local HEARTH_SAVES_TO_SAY = 60
+local handInKept -- { guide = id, step = index } chosen at the last update
 local function HandInOnTheWay(guide, index, pending, status, mapID, held)
-  if not mapID or Api.IsInInstance() or Api.IsOnTaxi() then return index end
+  if not mapID or Api.IsInInstance() or Api.IsOnTaxi() then handInKept = nil return index end
   local step = guide.steps[index]
   local current = step and step.x and StepYards(guide, step, mapID)
-  if current and current <= HANDIN_NEAR_YARDS then return index end
+  if current and current <= HANDIN_NEAR_YARDS then handInKept = nil return index end
   local stops, stopOf = ns.GetStops(guide)
   local function HandedInThere(p)
     local stop = stops[stopOf[p]]
@@ -3037,20 +3089,39 @@ local function HandInOnTheWay(guide, index, pending, status, mapID, held)
     end
     return false
   end
-  local best, bestYards
+  -- A stop that gives a timed quest (quest.timed: a crate to bring "before it expires") waits
+  -- for its turn: picked up now, before a trip elsewhere, it would expire on the way (Nami at
+  -- Everlook gives Crate Expectations, for Mount Hyjal, and the route flies to Moonglade first).
+  local function GivesTimed(p)
+    local stop = stops[stopOf[p]]
+    for i = stop.first, stop.last do
+      local s = guide.steps[i]
+      local quest = s.action == "accept" and s.quest and guide.quests and guide.quests[s.quest]
+      if quest and quest.timed and status[i] ~= DONE then return s.quest end
+    end
+  end
+  local kept = handInKept and handInKept.guide == guide.id and handInKept.step
+  local best, bestYards, timedLater
   for _, p in ipairs(pending) do
     local later = guide.steps[p]
     -- (not one inside a dungeon: its point is the door, and it is for the run)
     if p ~= index and later.x and not later.dungeon and not (held and held[p])
       and (later.action == "turnin" or (later.action == "accept" and p > index and HandedInThere(p))) then
       local yards = StepYards(guide, later, mapID)
-      if yards and yards <= HANDIN_NEAR_YARDS and (not current or yards < current)
+      local reach = p == kept and HANDIN_KEEP_YARDS or HANDIN_NEAR_YARDS
+      if yards and yards <= reach and (not current or yards < current)
         and (not bestYards or yards < bestYards) then
-        best, bestYards = p, yards
+        local timed = GivesTimed(p)
+        if timed then
+          timedLater = timedLater or { step = p, quest = timed }
+        else
+          best, bestYards = p, yards
+        end
       end
     end
   end
-  return best or index
+  handInKept = best and { guide = guide.id, step = best } or nil
+  return best or index, not best and timedLater or nil
 end
 
 -- Another objective of the same quest on the way (20/11/2026, the user in Alterac: Dark Council,
@@ -3097,7 +3168,7 @@ local function ObjectiveOnTheWay(guide, index, pending, mapID, held)
       if sNorth and quest and quest.where then
         local function Spots(n)
           for _, spot in ipairs(ns.PlaceSpots(quest.where[n])) do
-            local north, west = World(guide.mapID, spot[1], spot[2])
+            local north, west = World(quest.whereMap or guide.mapID, spot[1], spot[2])
             if north and math.sqrt((north - sNorth) ^ 2 + (west - sWest) ^ 2) <= OBJECTIVE_SPOT_YARDS then
               local d = FromYou(north, west)
               if d < yards then yards = d end
@@ -3459,6 +3530,7 @@ local function RefreshProfession(guide)
   state.changed = key ~= lastKey
   lastKey = key
   state.log = ns.QuestLogState(state)
+  state.logSignature = ns.QuestLogSignature and ns.QuestLogSignature(state)
   if ns.PlayerWorldNow then state.atNorth, state.atWest, state.atContinent = ns.PlayerWorldNow() end
   ns.current = state
   ns.NotifyGuideUpdate()
@@ -3541,7 +3613,9 @@ do
     return true
   end
 
-  -- The missing chain of a waiting quest: { quest (its first one), guide, index }, or nil.
+  -- The missing chain of a waiting quest: { quest (its first one), guide, index, count (how many
+  -- quests the chain has left) }, or nil.
+  local Missing -- (below)
   local kept = {}
   local function Target(questID, guide)
     local cached = kept[questID]
@@ -3550,40 +3624,214 @@ do
     local root = Root(questID, 0)
     if root and root ~= questID and Possible(root) then
       local view, index = StepFor(root, guide)
-      if view then target = { quest = root, guide = view, index = index } end
+      if view then target = { quest = root, guide = view, index = index, count = #Missing(questID) } end
     end
     kept[questID] = { version = questsVersion, target = target }
     return target
   end
 
+  -- The chain's own guide (09/12/2026, a guild member through the user: the click took you to the
+  -- step that starts the chain inside an old visit, and that visit went on with all its other
+  -- quests; "o guia deve montar os passos daquela corrente, como um guia só"). Every quest still
+  -- missing before the one that waits, deepest first (a prerequisite before what needs it), each
+  -- with its steps (pick up, do, hand in) taken from the guides that have them, the guide the
+  -- chain starts in first. Made once per trip, kept while it lasts; the window shows it in place
+  -- of the guide you were on (ns.SelectGuide), and once the last quest is handed in the guide
+  -- goes back by itself (ChainReturned).
+  local CHAIN_ACTIONS = { accept = true, complete = true, turnin = true }
+  Missing = function(questID)
+    local order, seen = {}, {}
+    local function Visit(q, depth)
+      if depth > 30 or seen[q] then return end
+      seen[q] = true
+      local data = QuestData(q)
+      if data then
+        for _, pre in ipairs(data.pre or {}) do
+          if not IsCompleted(pre) then Visit(pre, depth + 1) end
+        end
+        if data.preAny and #data.preAny > 0 then
+          local any = false
+          for _, pre in ipairs(data.preAny) do
+            if IsCompleted(pre) then any = true break end
+          end
+          if not any then
+            for _, pre in ipairs(data.preAny) do
+              if StepFor(pre) then Visit(pre, depth + 1) break end
+            end
+          end
+        end
+      end
+      if q ~= questID then order[#order + 1] = q end
+    end
+    Visit(questID, 0)
+    return order
+  end
+
+  local chainGuide -- { quest, guide }
+  local function Build(trip)
+    local first = ns.GuideByID(trip.from)
+    local back = ns.GuideByID(trip.guide)
+    -- (where to take the steps from: the chain's start, the guide you were on, then zone guides
+    -- before dungeon and class ones)
+    local sources = {}
+    local function Add(g)
+      if not g or g.kind == "profession" or g.kind == "chain" then return end
+      for _, s in ipairs(sources) do
+        if s == g then return end
+      end
+      sources[#sources + 1] = g
+    end
+    Add(first)
+    Add(back)
+    for _, g in ipairs(ns.guides or {}) do
+      if g.kind == "zone" then Add(g) end
+    end
+    for _, g in ipairs(ns.guides or {}) do Add(g) end
+    local guide = { id = "chain-" .. trip.quest, kind = "chain", format = 2, forQuest = trip.quest,
+      steps = {}, quests = {}, npcs = {}, objects = {}, items = {}, dungeons = {} }
+    local function Names(view, step)
+      if step.npc and view.npcs and view.npcs[step.npc] then guide.npcs[step.npc] = view.npcs[step.npc] end
+      if step.object and view.objects and view.objects[step.object] then guide.objects[step.object] = view.objects[step.object] end
+      if step.item and view.items and view.items[step.item] then guide.items[step.item] = view.items[step.item] end
+      if step.dungeon and view.dungeons and view.dungeons[step.dungeon] then guide.dungeons[step.dungeon] = view.dungeons[step.dungeon] end
+    end
+    local function Quest(view, questID)
+      if guide.quests[questID] or not (view.quests and view.quests[questID]) then return end
+      local copy = {}
+      for k, v in pairs(view.quests[questID]) do copy[k] = v end
+      -- (the objectives' places are on the map of the guide they came from)
+      copy.whereMap = copy.where and view.mapID or nil
+      guide.quests[questID] = copy
+      local where = copy.where
+      for _, place in pairs(where or {}) do
+        for _, id in ipairs(place.npcs or {}) do
+          if view.npcs and view.npcs[id] then guide.npcs[id] = view.npcs[id] end
+        end
+        for _, id in ipairs(place.objects or {}) do
+          if view.objects and view.objects[id] then guide.objects[id] = view.objects[id] end
+        end
+        if place.item and view.items and view.items[place.item] then guide.items[place.item] = view.items[place.item] end
+      end
+      if copy.startItem and view.items and view.items[copy.startItem] then guide.items[copy.startItem] = view.items[copy.startItem] end
+    end
+    -- (the objectives a quest's steps already cover: a quest whose objectives are in two zones has
+    -- a step in each zone's guide, and all of them come; 10/12/2026, A Noble Brew had only the
+    -- Wetlands root, and with the root in your bags the chain's guide was empty and went back at once)
+    local function Objectives(step)
+      if not step.objectives then return "all" end
+      local list = {}
+      for _, n in ipairs(step.objectives) do list[#list + 1] = n end
+      table.sort(list)
+      return table.concat(list, ",")
+    end
+    for _, questID in ipairs(Missing(trip.quest)) do
+      for _, action in ipairs({ "accept", "complete", "turnin" }) do
+        local covered = {}
+        for _, g in ipairs(sources) do
+          local has = false
+          for _, step in ipairs(g.steps or {}) do
+            if step.quest == questID and step.action == action then has = true break end
+          end
+          if has then
+            local view, found = Prepare(g), false
+            for _, step in ipairs(view.steps) do
+              if step.quest == questID and step.action == action and CHAIN_ACTIONS[action]
+                and not (action == "complete" and (covered.all or covered[Objectives(step)])) then
+                if action == "complete" then covered[Objectives(step)] = true end
+                local copy = {}
+                for k, v in pairs(step) do copy[k] = v end
+                copy.map = ns.StepMap(view, step)
+                guide.steps[#guide.steps + 1] = copy
+                Names(view, step)
+                Quest(view, questID)
+                found = true
+              end
+            end
+            -- (the objectives' steps of every guide; the rest, the first guide that has them)
+            if found and action ~= "complete" then break end
+          end
+        end
+      end
+    end
+    -- (the quest that waits: its name, for the title)
+    for _, g in ipairs(sources) do
+      if g.quests and g.quests[trip.quest] then
+        local copy = {}
+        for k, v in pairs(g.quests[trip.quest]) do copy[k] = v end
+        guide.quests[trip.quest] = guide.quests[trip.quest] or copy
+        break
+      end
+    end
+    local firstStep = guide.steps[1]
+    guide.mapID = firstStep and firstStep.map or (first and first.mapID)
+    local level = 0
+    for _, q in pairs(guide.quests) do
+      if q.level and q.level > level then level = q.level end
+    end
+    guide.minLevel, guide.maxLevel = level, level
+    return guide
+  end
+
+  -- The chain's guide while you are on one (nil: none, or nothing left to do in it).
+  function ns.ChainGuide()
+    local trip = ns.charDB and ns.charDB.chainReturn
+    if not trip then
+      chainGuide = nil
+      return nil
+    end
+    if not (chainGuide and chainGuide.quest == trip.quest and chainGuide.root == trip.root) then
+      local raw = Build(trip)
+      prepared[raw.id] = nil
+      chainGuide = { quest = trip.quest, root = trip.root, raw = raw }
+    end
+    if #chainGuide.raw.steps == 0 then return nil end
+    local view = Prepare(chainGuide.raw)
+    return view
+  end
+  function ns.ChainGuideByID(id)
+    local view = ns.ChainGuide()
+    if view and view.id == id then return view end
+  end
+
   local function Go(state, questID, target)
     local db = ns.charDB
-    db.chainReturn = { guide = state.guide.id, quest = questID, root = target.quest }
-    if db.skippedQuests then db.skippedQuests[target.quest] = nil end -- (one you had skipped: back on)
-    if target.guide.id ~= state.guide.id then db.chosenGuide = target.guide.id end
-    Cursors()[target.guide.id] = NewCursor(target.guide, target.index, true, false, nil)
+    db.chainReturn = { guide = state.guide.id, quest = questID, root = target.quest, from = target.guide.id }
+    if db.skippedQuests then
+      -- (one you had skipped: back on)
+      for _, q in ipairs(Missing(questID)) do db.skippedQuests[q] = nil end
+    end
+    chainGuide = nil
+    DropCursor("chain-" .. questID)
     ns.Refresh()
+  end
+
+  local function EndTrip(trip)
+    ns.charDB.chainReturn = nil
+    chainGuide = nil
+    DropCursor("chain-" .. trip.quest)
+    ns.charDB.chosenGuide = trip.guide
+    DropCursor(trip.guide)
   end
 
   -- Back to the guide you were on (the row during the trip, or the chain done).
   function ns.ChainBack()
     local trip = ns.charDB and ns.charDB.chainReturn
     if not trip then return end
-    ns.charDB.chainReturn = nil
-    ns.charDB.chosenGuide = trip.guide
-    DropCursor(trip.guide)
+    EndTrip(trip)
     ns.Refresh()
   end
 
-  -- At each update: the chain done (the quest that waited is open now), back.
+  -- At each update: the chain done (the quest that waited is open now), back by itself, with no
+  -- click; also when its guide has nothing left you can do (a quest the game won't give).
   ChainReturned = function()
     local trip = ns.charDB and ns.charDB.chainReturn
     if not trip then return end
-    if IsCompleted(trip.quest) or Api.IsOnQuest(trip.quest) or not Root(trip.quest, 0) then
-      ns.charDB.chainReturn = nil
-      ns.charDB.chosenGuide = trip.guide
-      DropCursor(trip.guide)
+    local done = IsCompleted(trip.quest) or Api.IsOnQuest(trip.quest) or not Root(trip.quest, 0)
+    if not done then
+      local view = ns.ChainGuide()
+      done = not view or #ns.GetGuideState(view) == 0
     end
+    if done then EndTrip(trip) end
   end
 
   -- The chains this guide waits for, from this stop on and then the ones before it (a visit with nothing left to do because of
@@ -3686,8 +3934,8 @@ do
     local trip = db.chainReturn
     if trip then
       local back = ns.GuideByID(trip.guide)
-      return { kind = "chainTrip", mark = "list", label = L.CARE_CHAIN_LABEL,
-        text = L.CARE_CHAIN_TRIP:format(ns.QuestTitle(guide, trip.root) or "?", ns.QuestTitle(back or guide, trip.quest) or "?"),
+      return { kind = "chainTrip", mark = "list", label = L.CARE_CHAIN_LABEL, button = true,
+        text = L.CARE_CHAIN_TRIP:format(back and ns.GuideTitle(back) or "?"),
         tip = { L.CARE_CHAIN_TRIP_TIP }, click = ns.ChainBack }
     end
     local here = state.trainer and state.trainer.chainQuest
@@ -3696,19 +3944,11 @@ do
       if target.quest ~= here then
         local title = ns.QuestTitle(guide, chain.quest) or "?"
         local rootTitle = ns.QuestTitle(target.guide, target.quest) or "?"
-        local where
-        if target.guide.id == guide.id then
-          local _, stopOf = ns.GetStops(guide)
-          where = L.CARE_CHAIN_STEP:format(stopOf[target.index] or target.index)
-        elseif target.guide.mapID == guide.mapID and ZonePart(target.guide) then
-          -- (the same zone: "in part 2", short enough for the row)
-          where = L.CARE_CHAIN_PART:format((ZonePart(target.guide)))
-        else
-          where = L.CARE_CHAIN_GUIDE:format(ns.GuideTitle(target.guide))
-        end
         local opens = chain.count > 1 and L.CARE_CHAIN_OPENS:format(chain.count) or L.CARE_CHAIN_OPENS_ONE
-        return { kind = "chain", mark = "bang", label = L.CARE_CHAIN_LABEL,
-          text = L.CARE_CHAIN_GO:format(rootTitle, opens, where),
+        -- (a card with a chevron, UI.lua: 09/12/2026, nobody saw the row could be clicked)
+        local more = (target.count or 1) - 1
+        return { kind = "chain", mark = "bang", label = L.CARE_CHAIN_LABEL, button = true,
+          text = more > 0 and L.CARE_CHAIN_GO_MORE:format(rootTitle, more, opens) or L.CARE_CHAIN_GO:format(rootTitle, opens),
           tip = { L.CARE_CHAIN_TIP_TITLE:format(title, rootTitle), L.CARE_CHAIN_TIP },
           click = function() Go(state, chain.quest, target) end }
       end
@@ -3756,9 +3996,63 @@ function ns.StopNumber(state, number)
   return shown, total
 end
 
+-- The level 60 mount's guide and the dungeons on its way (10/12/2026, the user: "quando só falta
+-- o Gládio Cruel, fala pro cara ir pro guia do Gládio Cruel, que aí ele já faz todas as missões de
+-- lá"): at a step done inside a dungeon whose guide has that quest too, a row opens that guide, to
+-- do its other quests on the same run; once the mount's quest is done there (its objectives, or
+-- handed in), back to the mount's guide by itself (charDB.mountReturn). The row in the dungeon's
+-- guide goes back now.
+local MountReturned
+do
+  local function DungeonGuideFor(step)
+    if not (step and step.dungeon and step.quest) then return nil end
+    for _, g in ipairs(ns.GetGuideList("dungeon")) do
+      if g.dungeon == step.dungeon and g.quests and g.quests[step.quest] then return g end
+    end
+  end
+  local function Back()
+    local trip = ns.charDB.mountReturn
+    ns.ChooseGuide(trip.guide)
+  end
+  MountReturned = function()
+    local trip = ns.charDB and ns.charDB.mountReturn
+    if not trip then return end
+    if IsCompleted(trip.quest) or (trip.action == "complete" and Api.IsQuestReady(trip.quest)) then
+      ns.charDB.mountReturn = nil
+      ns.charDB.chosenGuide = trip.guide
+      DropCursor(trip.guide)
+    end
+  end
+  function ns.MountCare(state)
+    local guide, db = state.guide, ns.charDB
+    if not (guide and db) then return nil end
+    local trip = db.mountReturn
+    if trip and guide.id ~= trip.guide then
+      local back = ns.GuideByID(trip.guide)
+      return { kind = "mountTrip", mark = "shield", label = L.CARE_MOUNT_LABEL, button = true,
+        text = L.CARE_MOUNT_BACK:format(back and ns.GuideTitle(back) or "?"),
+        tip = { L.CARE_MOUNT_BACK_TIP }, click = Back }
+    end
+    if not (guide.kind == "class" and guide.mount) then return nil end
+    local step = state.step
+    local dungeonGuide = DungeonGuideFor(step)
+    if not dungeonGuide then return nil end
+    local title = ns.GuideTitle(dungeonGuide)
+    return { kind = "mountDungeon", mark = "dungeon", label = L.CARE_MOUNT_LABEL, button = true,
+      text = L.CARE_MOUNT_DUNGEON:format(title), tip = { L.CARE_MOUNT_DUNGEON_TIP:format(title) },
+      click = function()
+        local from, quest, action = guide.id, step.quest, step.action
+        ns.ChooseGuide(dungeonGuide.id)
+        ns.charDB.mountReturn = { guide = from, quest = quest, action = action }
+        ns.Refresh()
+      end }
+  end
+end
+
 local function RefreshNow()
   ChapterIDs()
   ChainReturned()
+  MountReturned()
   if ns.RidingReturned then ns.RidingReturned() end
   local profession = ns.ActiveProfessionGuide and ns.ActiveProfessionGuide()
   if profession then return RefreshProfession(profession) end
@@ -3812,8 +4106,9 @@ local function RefreshNow()
     -- A ready quest to hand in right by you: now, not on a trip back later (handInFirst: the step
     -- the guide would have shown).
     if state.index and not state.manual then
-      local here = HandInOnTheWay(guide, state.index, state.pending, state.status, mapID, state.held)
+      local here, timedLater = HandInOnTheWay(guide, state.index, state.pending, state.status, mapID, state.held)
       if here ~= state.index then state.handInFirst, state.index = state.index, here end
+      state.timedLater = timedLater
     end
     state.step = state.index and guide.steps[state.index]
     state.stepStatus = state.index and state.status[state.index]
@@ -3848,6 +4143,14 @@ local function RefreshNow()
     if current and current.action == "complete" and state.stepStatus == PENDING and ns.PackToOpen(guide, current) then
       state.step = { action = "complete", quest = current.quest, objectives = current.objectives,
         hint = current.hint, tips = current.tips, map = ns.StepMap(guide, current) }
+    end
+    -- Bought at the auction house (ns.MarketToBuy): the step is at the nearest auctioneer.
+    if current and current.action == "complete" and state.stepStatus == PENDING and ns.MarketToBuy(guide, current) then
+      local auctioneer = NearestAuctioneer()
+      state.step = { action = "complete", quest = current.quest, objectives = current.objectives,
+        hint = current.hint, tips = current.tips, market = true,
+        map = auctioneer and auctioneer.mapID or ns.StepMap(guide, current),
+        x = auctioneer and auctioneer.x, y = auctioneer and auctioneer.y }
     end
     -- (the step the guide itself would show: in a dungeon tour, the nearest one)
     if state.manual then
@@ -4061,6 +4364,45 @@ local function RefreshNow()
       end
     end
   end
+  -- A finished class guide: the dungeon guide with the most of your class's quests still to do
+  -- (10/12/2026, the user at 60 with "Missões de Bruxa concluído!": the dreadsteed's chain goes
+  -- through four dungeons and is in the Dire Maul guide, and the class guide said nothing of it).
+  if guide and guide.kind == "class" and not state.step then
+    local level, now = Api.GetPlayerLevel() or 0, Api.GetTime()
+    local kept = classKept
+    if kept.id ~= guide.id or kept.version ~= questsVersion or kept.level ~= level or now - kept.at >= SUGGEST_EVERY then
+      kept.guide, kept.count = nil, 0
+      -- (the mount's own guide first, while its quest isn't done and you are near its level)
+      for _, other in ipairs(ns.GetGuideList("class")) do
+        if other.mount and other ~= guide and not IsCompleted(other.mount) and level >= (other.minLevel or 0) - SUGGEST_LEVELS_ABOVE then
+          local _, done, status = ns.GetGuideState(Prepare(other))
+          kept.guide, kept.count = other, #status - done
+          break
+        end
+      end
+      for _, dungeon in ipairs(kept.guide and {} or ns.GetGuideList("dungeon")) do
+        -- (a guide with one of them to do now; counted, all the ones still to do there)
+        local view = Prepare(dungeon)
+        local pending, _, status, reason = ns.GetGuideState(view)
+        local now, quests, count = false, {}, 0
+        for _, index in ipairs(pending) do
+          local quest = view.steps[index].quest and view.quests[view.steps[index].quest]
+          if quest and quest.classes and (quest.minLevel or quest.level or 0) <= level + SUGGEST_LEVELS_ABOVE then now = true end
+        end
+        for index, step in ipairs(view.steps) do
+          local quest = step.quest and view.quests[step.quest]
+          if now and quest and quest.classes and not quests[step.quest] and status[index] ~= DONE
+            and reason[index] ~= "exclusive" and reason[index] ~= "rival" then
+            quests[step.quest] = true
+            count = count + 1
+          end
+        end
+        if count > kept.count then kept.guide, kept.count = dungeon, count end
+      end
+      kept.id, kept.version, kept.level, kept.at = guide.id, questsVersion, level, now
+    end
+    state.nextDungeon, state.classDungeonCount = kept.guide, kept.count
+  end
 
   -- The quest log's care (QuestCare.lua): a failed quest to abandon, the log almost full, a quest
   -- to share with the party. Rows under the stop; an extra, so a failure here must not stop the guide.
@@ -4073,6 +4415,16 @@ local function RefreshNow()
     local ok, row = pcall(ns.ChainCare, state)
     if not ok then
       ns.NoteError("ChainCare", row)
+    elseif row then
+      state.care = state.care or {}
+      table.insert(state.care, 1, row)
+    end
+  end
+  -- The level 60 mount's guide and its dungeons (ns.MountCare above).
+  do
+    local ok, row = pcall(ns.MountCare, state)
+    if not ok then
+      ns.NoteError("MountCare", row)
     elseif row then
       state.care = state.care or {}
       table.insert(state.care, 1, row)
@@ -4103,6 +4455,8 @@ local function RefreshNow()
   state.changed = key ~= lastKey
   lastKey = key
   state.log = ns.QuestLogState(state) -- what this update saw (the watch below compares)
+  -- (and its cheap number: the quest log's noisy events update only when it moves, below)
+  state.logSignature = ns.QuestLogSignature and ns.QuestLogSignature(state)
   -- Where you were (world yards): the watch below updates again once you are elsewhere.
   if ns.PlayerWorldNow then state.atNorth, state.atWest, state.atContinent = ns.PlayerWorldNow() end
   PreloadQuestNames(state)
@@ -4245,7 +4599,8 @@ local function LogSignature(state)
   local function Add(questID, withObjectives)
     if not questID or not Api.IsOnQuest(questID) then return end
     count = count + 1
-    local mix = questID * (Api.IsQuestReady(questID) and 7 or 3)
+    -- (ready, or failed: an escort that died changes the stop too)
+    local mix = questID * (Api.IsQuestReady(questID) and 7 or (Api.IsQuestFailed and Api.IsQuestFailed(questID)) and 11 or 3)
     local objectives = withObjectives and Api.GetQuestObjectives(questID)
     if objectives then
       for i = 1, #objectives do
@@ -4339,6 +4694,21 @@ local function HasItemStarts(guide)
   return has
 end
 
+-- The events that come often without anything for the guide (ScheduleCheck).
+local NOISY = { QUEST_LOG_UPDATE = true, UNIT_QUEST_LOG_CHANGED = true, QUEST_WATCH_UPDATE = true }
+local checkScheduled = false
+local function ScheduleCheck()
+  if checkScheduled or updateScheduled then return end
+  checkScheduled = true
+  Api.After(0.3, function()
+    checkScheduled = false
+    if updateScheduled then return end
+    local state = ns.current
+    if state and state.logSignature and ns.QuestLogSignature(state) == state.logSignature then return end
+    ns.Refresh()
+  end)
+end
+
 frame:SetScript("OnEvent", function(_, event, arg1)
   if event == "UNIT_QUEST_LOG_CHANGED" and arg1 ~= "player" then return end
   -- (a profession learned or dropped: the views again, with or without its steps)
@@ -4354,6 +4724,13 @@ frame:SetScript("OnEvent", function(_, event, arg1)
       ns.charDB.repeatablesDone = ns.charDB.repeatablesDone or {}
       ns.charDB.repeatablesDone[arg1] = true
     end
+  end
+  -- The quest log's noisy events (several a second in a fight, looting, a party member's
+  -- quests): only when the log moved. Each update makes a few hundred KB of garbage, and these
+  -- events alone took the addon to 88 MB in the game (10/12/2026).
+  if NOISY[event] then
+    ScheduleCheck()
+    return
   end
   -- After login the quest log takes a moment to fill in.
   ScheduleUpdate(event == "PLAYER_ENTERING_WORLD" and 3 or 0.3)

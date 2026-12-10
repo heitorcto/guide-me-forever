@@ -112,7 +112,12 @@ function ns.IsEnemyHome(mapID, faction)
   return home ~= nil and mapID ~= nil and home[mapID] == true
 end
 
+-- The flight masters by Lake Elune'ara, in Moonglade, fly druids only (09/12/2026, the user, a
+-- warlock: the guide sent them to Silva Fil'naveth to fly to Everlook; Sindrayl, in Nighthaven,
+-- flies everyone). For anyone else they are not there.
+local DRUID_ONLY = { [11798] = true, [11800] = true } -- Bunthen Plainswind, Silva Fil'naveth
 local function ForFaction(point, faction)
+  if point.npc and DRUID_ONLY[point.npc] and Api.GetPlayerClassToken() ~= "DRUID" then return false end
   if point.mapID and ns.IsEnemyHome(point.mapID, faction) then return false end
   -- (a link: none of its stops may be in the other faction's home)
   for _, stop in ipairs(point.stops or {}) do
@@ -244,7 +249,7 @@ local function LearnFlightMaster()
       end
     end
   end
-  if not master then return false end
+  if not master or not ForFaction(master, Api.GetPlayerFaction()) then return false end
   local known = KnownFlights()
   if known[master.npc] then return false end
   known[master.npc] = true
@@ -818,7 +823,7 @@ local function ZoneOf(mapID)
         break
       end
       current = info.parentMapID
-      if not current then break end
+      if not current or current == 0 then break end
     end
     zoneOfMap[mapID] = zone
   end
@@ -837,8 +842,40 @@ local islandOf = {}
 for _, island in ipairs(ISLANDS) do islandOf[island.key] = island end
 
 -- The zone of a point (north, west in world yards), or its island.
+local Borders, crossingZones, openZones -- (below)
+-- A map that is no zone (10/12/2026, the user inside Blackrock Mountain, its own map: the planner
+-- didn't know the zone and walked him straight over the mountains to Stormwind's gate): the zone
+-- with crossings or open borders whose map has the spot, the one it is nearest the middle of.
+local zoneByPlace, zoneContinent = {}, {}
+local function ZoneByPosition(mapID, north, west, continent)
+  local key = mapID .. ":" .. math.floor(north / 50) .. ":" .. math.floor(west / 50)
+  if zoneByPlace[key] ~= nil then return zoneByPlace[key] or nil end
+  Borders()
+  local best, bestOff
+  local function Try(zone)
+    if zoneContinent[zone] == nil then
+      local _, _, c = Api.MapToWorld(zone, 0.5, 0.5)
+      zoneContinent[zone] = c or false
+    end
+    if zoneContinent[zone] ~= continent then return end -- (the same numbers on another continent)
+    local x, y = Api.WorldToMap(continent, north, west, zone)
+    if x and x >= 0 and x <= 1 and y >= 0 and y <= 1 then
+      local off = (x - 0.5) ^ 2 + (y - 0.5) ^ 2
+      if not bestOff or off < bestOff then best, bestOff = zone, off end
+    end
+  end
+  for zone in pairs(crossingZones) do Try(zone) end
+  for zone in pairs(openZones) do if not crossingZones[zone] then Try(zone) end end
+  zoneByPlace[key] = best or false
+  return best
+end
+
 local function ZoneAt(mapID, north, west, continent)
   local zone = ZoneOf(mapID)
+  if zone and north then
+    local info = Api.GetMapInfo(zone)
+    if not (info and info.mapType == MAP_TYPE_ZONE) then zone = ZoneByPosition(zone, north, west, continent) or zone end
+  end
   if not (zone and north) then return zone end
   for _, island in ipairs(ISLANDS) do
     if island.map == zone then
@@ -852,6 +889,7 @@ local function ZoneAt(mapID, north, west, continent)
 end
 
 -- Whether two spots (x, y in 0..1) are on either side of the water around an island.
+ns.TravelZoneAt = ZoneAt -- (read by checks outside the addon)
 function ns.IslandApart(mapA, xa, ya, mapB, xb, yb)
   local aNorth, aWest, aContinent = Api.MapToWorld(mapA, xa, ya)
   local bNorth, bWest, bContinent = Api.MapToWorld(mapB, xb, yb)
@@ -980,8 +1018,9 @@ end
 
 -- Zone crossings (Data/Travel.lua's borders): each one a link of two
 -- stops, like a capital's gate; and the zones that have any (made once).
-local borderLinks, crossingZones, openZones, crossingsBetween
-local function Borders()
+local borderLinks, crossingsBetween -- (crossingZones and openZones: above, by ZoneByPosition)
+local NONE = {} -- (an empty list, made once)
+function Borders()
   if borderLinks then return borderLinks end
   borderLinks, crossingZones, openZones, crossingsBetween = {}, {}, {}, {}
   for _, b in ipairs(data.borders or {}) do
@@ -997,16 +1036,22 @@ local function Borders()
     -- (the crossings between each two zones, both ways: for the walk along one)
     local a, b2 = ZoneOf(link.stops[1].mapID), ZoneOf(link.stops[2].mapID)
     if a and b2 then
-      for _, key in ipairs({ a .. ">" .. b2, b2 .. ">" .. a }) do
-        crossingsBetween[key] = crossingsBetween[key] or {}
-        table.insert(crossingsBetween[key], link)
+      -- (by the two zones, [a][b]: a key made of the names made a string at every hop of the
+      -- planner, a third of its garbage, 10/12/2026)
+      for _, pair in ipairs({ { a, b2 }, { b2, a } }) do
+        local row = crossingsBetween[pair[1]] or {}
+        crossingsBetween[pair[1]] = row
+        row[pair[2]] = row[pair[2]] or {}
+        table.insert(row[pair[2]], link)
       end
     end
   end
   for _, pair in ipairs(data.openBorders or {}) do
     local a, b = ZoneOf(pair[1]), ZoneOf(pair[2])
     if a and b then
-      openZones[a .. ">" .. b], openZones[b .. ">" .. a] = true, true
+      openZones[a] = openZones[a] or {}
+      openZones[b] = openZones[b] or {}
+      openZones[a][b], openZones[b][a] = true, true
     end
   end
   return borderLinks
@@ -1042,7 +1087,7 @@ local function WalkAllowed(u, v)
   -- (over the water to or from an island: by boat; ISLANDS)
   if islandOf[u.zone] or islandOf[v.zone] then return false end
   Borders()
-  if openZones[u.zone .. ">" .. v.zone] then return true end
+  if openZones[u.zone] and openZones[u.zone][v.zone] then return true end
   if not crossingZones[u.zone] or not crossingZones[v.zone] then return true end
   -- Right at the border, unless a mountain is in the way (21/11/2026: the south edge of the
   -- Badlands is 300 yards from the north of the Burning Steppes, over the mountains).
@@ -1052,7 +1097,7 @@ local function WalkAllowed(u, v)
   -- it). Only for you and the goal: between its two ends the crossing itself is the way.
   -- (the second value says so: the walk is along a road, not across country)
   local mine = u.kind == "start" or u.kind == "goal" or v.kind == "start" or v.kind == "goal"
-  for _, link in ipairs(mine and crossingsBetween[u.zone .. ">" .. v.zone] or {}) do
+  for _, link in ipairs(mine and crossingsBetween[u.zone] and crossingsBetween[u.zone][v.zone] or NONE) do
     if OnCrossing(u, link) and OnCrossing(v, link) then return true, true end
   end
   return false
@@ -1088,7 +1133,7 @@ function ns.ShortWalk(fromMap, fromX, fromY, toMap, toX, toY, radius)
   if WalkAllowed(walkFrom, walkTo) and OverWalls(walkFrom, walkTo) < WALL_BLOCK then best = straight end
   -- Through one of the crossings between the two zones: to its end on this side, along it, on.
   Borders()
-  for _, link in ipairs(crossingsBetween[walkFrom.zone .. ">" .. walkTo.zone] or {}) do
+  for _, link in ipairs(crossingsBetween[walkFrom.zone] and crossingsBetween[walkFrom.zone][walkTo.zone] or NONE) do
     local first, second = link.stops[1], link.stops[2]
     if ZoneOf(first.mapID) ~= walkFrom.zone then first, second = second, first end
     local fNorth, fWest, fContinent = World(first)
@@ -1702,6 +1747,8 @@ end)
 local events = CreateFrame("Frame")
 events:RegisterEvent("TAXIMAP_OPENED")
 events:RegisterEvent("GOSSIP_SHOW")
+events:RegisterEvent("QUEST_GREETING")
+events:RegisterEvent("QUEST_DETAIL")
 events:RegisterEvent("PLAYER_ENTERING_WORLD")
 events:RegisterEvent("ZONE_CHANGED_NEW_AREA")
 pcall(events.RegisterEvent, events, "UNIT_SPELLCAST_SUCCEEDED")
@@ -1716,8 +1763,18 @@ events:SetScript("OnEvent", function(_, event, unit, _, spell)
     end
     return
   end
-  if event == "GOSSIP_SHOW" then
-    if not LearnFlightMaster() then return end
+  if event == "GOSSIP_SHOW" or event == "QUEST_GREETING" or event == "QUEST_DETAIL" then
+    -- (a task's "talk to" step: kept, ns.TravelStepStatus)
+    local kind, id = Api.GetDialogTarget()
+    if kind == "npc" and id and ns.charDB then
+      ns.charDB.tasks = ns.charDB.tasks or {}
+      ns.charDB.tasks.talked = ns.charDB.tasks.talked or {}
+      if not ns.charDB.tasks.talked[id] and ns.current and ns.current.step and ns.current.step.talk == id then
+        ns.charDB.tasks.talked[id] = true
+        ns.Refresh()
+      end
+    end
+    if event ~= "GOSSIP_SHOW" or not LearnFlightMaster() then return end
     ns.Refresh() -- (the plan's "get the flight path" step is done now)
   elseif event == "TAXIMAP_OPENED" then
     LearnFlights()
@@ -1749,7 +1806,12 @@ end)
 --   goto       { place }            walk to the step's spot
 -- (buy: a purchase of the plan, "Buy 10 Shiny Red Apples from Tharynn Bouden", 13/11/2026: not
 -- travel, but a step of the plan like these, done when you have the items)
-local TRAVEL_STEP = { fly = true, fp = true, sethearth = true, hearth = true, ride = true, ["goto"] = true, buy = true }
+-- (task: something done on the way to a quest's objective, as its own step, 10/12/2026: What Is
+-- Love?'s figurine is only yours after talking to the archaeologist, taking a torch, lighting it at a
+-- fire and setting the cart on fire. `task` names the text, L.TASK_<task>; done when you talked to
+-- `talk`, when `item` is in your bags, or when `used`, which you had, is gone; and once the quest's
+-- objectives are done)
+local TRAVEL_STEP = { fly = true, fp = true, sethearth = true, hearth = true, ride = true, ["goto"] = true, buy = true, task = true }
 local HEARTH_WAIT = 120 -- seconds: a stone ready in this much is worth waiting for
 
 function ns.IsTravelStep(step)
@@ -1834,6 +1896,26 @@ function ns.TravelArrival(step)
   return World(point)
 end
 
+-- A task step done by itself (ns.TravelStepStatus): the NPC talked to, the item in your bags, the
+-- item used up.
+local function TaskDone(step)
+  local tasks = ns.charDB and ns.charDB.tasks or {}
+  if step.talk and tasks.talked and tasks.talked[step.talk] then return "talked" end
+  if step.item and Api.GetItemCount(step.item) > 0 then return "hasItem" end
+  if step.used then
+    if Api.GetItemCount(step.used) > 0 then
+      if ns.charDB then
+        ns.charDB.tasks = ns.charDB.tasks or {}
+        ns.charDB.tasks.had = ns.charDB.tasks.had or {}
+        ns.charDB.tasks.had[step.used] = true
+      end
+    elseif tasks.had and tasks.had[step.used] then
+      return "used"
+    end
+  end
+  return nil
+end
+
 function ns.TravelStepStatus(guide, step, index)
   -- Arrived where a flight or the stone takes you (Guide.lua's watch): the zone can't always
   -- tell (Crossroads to Ratchet is the Barrens both ways; the stone to the inn of the zone you
@@ -1879,6 +1961,38 @@ function ns.TravelStepStatus(guide, step, index)
     local reached = ns.charDB and ns.charDB.travelReached
     if reached and reached[ns.TravelReachedKey(guide, step)] then return "done", "reached" end
   end
+  if step.action == "task" and step.drink then
+    -- Drink the item before the step it guards (`before`, "turnin" or "accept" of the quest): done
+    -- while its effect is on you, or once that step is done. The effect gone (it doesn't last),
+    -- the step is back. (10/12/2026, the user beside Lord Banehollow in Jaedenar, hostile without
+    -- the Shadowy Potion: "isso não é dica, isso é passo")
+    if step.before == "turnin" and ns.IsQuestDone(step.quest) then return "done", "passed" end
+    if step.before == "accept" and (ns.IsQuestDone(step.quest) or Api.IsOnQuest(step.quest)) then return "done", "passed" end
+    if step.before == "complete" and (ns.IsQuestDone(step.quest) or (Api.IsOnQuest(step.quest) and Api.IsQuestReady(step.quest))) then
+      return "done", "passed"
+    end
+    if Api.HasItemBuff(step.drink) then return "done", "drunk" end
+    return "pending"
+  end
+  if step.action == "task" then
+    if step.quest and (ns.IsQuestDone(step.quest) or (Api.IsOnQuest(step.quest) and Api.IsQuestReady(step.quest))) then
+      return "done", "passed"
+    end
+    local why = TaskDone(step)
+    if why then return "done", why end
+    -- (a later task of the same quest done: this one too; the lit torch is no longer unlit)
+    for i = (index or 0) + 1, #guide.steps do
+      local later = guide.steps[i]
+      if later.action == "task" and later.quest == step.quest and TaskDone(later) then return "done", "passed" end
+    end
+    return "pending"
+  end
+  if step.action == "buy" and step.keep then
+    -- A potion the next steps need (a `drink` task): done while you carry one or its effect is on
+    -- you; none left before the run is over, buy again. Done for good with its quest (Guide.lua).
+    if Api.GetItemCount(step.item) >= (step.need or 1) or Api.HasItemBuff(step.item) then return "done", "bought" end
+    return "pending"
+  end
   if step.action == "buy" then
     -- Done once you have them, and kept: the quest uses them up (the Applejack Still takes the
     -- apples), and the guide must not send you back to buy more.
@@ -1923,6 +2037,12 @@ function ns.TravelStepText(guide, step)
   end
   if step.action == "goto" then
     return L.ROUTE_WALK:format(ns.Localized(step.place) or ns.ZoneName(ns.StepMap(guide, step)))
+  end
+  if step.action == "task" then
+    -- (who, or the item: the game names them in every language; an object of the Forever's often not)
+    local name = (step.drink and ns.ItemName(guide, step.drink)) or (step.npc and ns.NpcName(guide, step.npc)) or (step.item and ns.ItemName(guide, step.item))
+      or (step.used and ns.ItemName(guide, step.used)) or (step.object and ns.Localized(guide.objects and guide.objects[step.object])) or "?"
+    return (L["TASK_" .. tostring(step.task)] or "%s"):format(name)
   end
   if step.action == "buy" then
     local vendor = ns.NpcName(guide, step.npc) or "?"

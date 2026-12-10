@@ -289,17 +289,17 @@ local function NewEntry(parent)
   source.text = Text(source, 11, C.dim)
   source.text:SetJustifyV("MIDDLE")
   source.text:SetWordWrap(false)
-  source.text:SetPoint("LEFT", 0, 0)
-  source.text:SetPoint("RIGHT", 0, 0)
+  -- (one point only, set before the card: the card hangs from the text, and the text moved after it
+  -- was refused by the game as anchoring to a region that depends on it; 10/12/2026. The button as
+  -- wide as the words, FitLine below; ns.LinkStyle moves it in by the card's padding)
+  source.text:SetPoint("LEFT", source, "LEFT", 0, 0)
   source.line = ns.LinkStyle(source, source.text)
-  -- (the underline as long as the words, not the whole line the text may fill)
-  source.line:ClearAllPoints()
-  source.line:SetPoint("TOPLEFT", source.text, "BOTTOMLEFT", 0, -1)
   function source.FitLine()
-    local width = source.text:GetStringWidth() or 0
-    local room = source:GetWidth() or 0
+    local width = source.text.GetUnboundedStringWidth and source.text:GetUnboundedStringWidth()
+      or source.text:GetStringWidth() or 0
+    local room = (source:GetWidth() or 0) - ns.LINK_PAD
     if room > 0 then width = math.min(width, room) end
-    source.line:SetWidth(math.max(1, width))
+    source.text:SetWidth(math.max(1, math.ceil(width) + 1))
   end
   kit.sizers[#kit.sizers + 1] = source.FitLine
   source:HookScript("OnEnter", function(self) if self.tip then ShowTip(self, self.tip) end end)
@@ -356,12 +356,16 @@ local function FillEntry(entry, pick, worn, yours)
     end
     source.text:SetText(text)
     source.tip, source.action, source.itemName = tip, action, pick.name
+    source.line.off = action == nil
     source.line:SetShown(action ~= nil)
+    -- (no place to go: the words stay plain, in from the padding no more)
+    source.text:SetPoint("LEFT", source, "LEFT", action and 9 or 0, 0)
     source.text:SetTextColor(unpack(action and C.accent or C.dim))
     source.FitLine()
   else
     source.text:SetText("")
     source.tip, source.action = nil, nil
+    source.line.off = true
     source.line:Hide()
   end
   entry:Show()

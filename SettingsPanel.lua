@@ -458,10 +458,14 @@ local function Switch(page, after, label, isOn, setOn)
 end
 
 -- A switch bound to one setting.
+-- (each kept by its key in ns.settingRows, for ns.ShowSetting: the "Show me" of the news)
+ns.settingRows = {}
 local function SettingSwitch(page, after, key, label)
-  return Switch(page, after, label,
+  local row = Switch(page, after, label,
     function() return ns.GetSetting(key) end,
     function(on) ns.SetSetting(key, on) end)
+  ns.settingRows[key] = row
+  return row
 end
 
 -- One of the arrow's sizes: the label, a thin bar with a silver knob (drag it, click along the
@@ -578,9 +582,9 @@ local function SectionLink(sectionTitle, labelText, onClick)
   text:SetJustifyV("MIDDLE")
   text:SetPoint("RIGHT", 0, 0)
   text:SetText(labelText)
-  ns.LinkStyle(button, text)
+  local card = ns.LinkStyle(button, text)
   button:SetScript("OnClick", onClick)
-  sectionTitle.ruleEnd = text
+  sectionTitle.ruleEnd = card
   if sectionTitle.FitRule then sectionTitle.FitRule() end
   return button
 end
@@ -840,6 +844,7 @@ local TAB_ORDER = {
   { key = "gear", label = L.TAB_GEAR }, -- (built by GearPanel.lua, 20/11/2026)
   { key = "talents", label = L.TAB_CLASS },
   { key = "help", label = L.TAB_HELP },
+  { key = "news", label = L.TAB_NEWS }, -- (built by WhatsNew.lua, 10/12/2026)
 }
 
 for i, entry in ipairs(TAB_ORDER) do
@@ -2099,6 +2104,9 @@ do
   last = SettingSwitch(page, last, "openContainers", L.OPT_OPEN_CONTAINERS)
   last = Note(page, last, L.OPT_OPEN_CONTAINERS_NOTE)
   last = SettingSwitch(page, last, "sortAmmo", L.OPT_SORT_AMMO)
+  -- Deleting junk to fit the loot (Bags.lua, 09/12/2026): off by default, it deletes.
+  last = SettingSwitch(page, last, "deleteJunkForLoot", L.OPT_DELETE_JUNK_FOR_LOOT)
+  last = Note(page, last, L.OPT_DELETE_JUNK_FOR_LOOT_NOTE)
   last = SectionTitle(page, last, L.SECTION_ON_WAY)
   last = SettingSwitch(page, last, "vendorOnWay", L.OPT_VENDOR_ON_WAY)
   Note(page, last, L.OPT_VENDOR_ON_WAY_NOTE)
@@ -2294,6 +2302,8 @@ end
 do
   local page = pages.help
   local last = PageTitle(page, L.TAB_HELP, L.HELP_SUBTITLE)
+  -- (what is new in this version has its own tab since 10/12/2026: News, WhatsNew.lua)
+
   -- the four steps, numbered down the marks' column, the lines to copy under their words
   last = SectionTitle(page, last, L.SECTION_REPORT)
   last = Step(page, last, L.HELP_REPORT_PAGE, 10)
@@ -2392,10 +2402,57 @@ events:SetScript("OnEvent", function()
   ns.RestorePosition(panel, "settings", "CENTER", "CENTER", 0, 40)
 end)
 
+-- "Show me" in the news window (WhatsNew.lua, 09/12/2026): the options open on the tab, the page
+-- scrolls to the option and it glows for a few seconds (a silver strip that breathes, with the
+-- bar on its left like the guide's current line), so it is seen, not told where it is.
+do
+  local flash
+  local FLASH_SECONDS = 6
+  function ns.ShowSetting(tab, key)
+    ns.OpenSettings(tab)
+    local target = key and ns.settingRows[key]
+    if not (target and panel:IsShown()) then return end
+    Api.After(0.15, function()
+      if not panel:IsShown() or currentTab ~= tab then return end
+      local view = views[tab]
+      if view and view.page:GetTop() and target:GetTop() then
+        SetScroll(view, view.page:GetTop() - target:GetTop() - 60)
+      end
+      if not flash then
+        flash = CreateFrame("Frame", nil, panel)
+        local r, g, b = unpack(C.accent)
+        ns.RoundedRect(flash, 4, { r, g, b, 0.16 }, "ARTWORK")
+        local bar = flash:CreateTexture(nil, "OVERLAY")
+        bar:SetColorTexture(r, g, b, 1)
+        bar:SetWidth(2)
+        bar:SetPoint("TOPLEFT", 0, -3)
+        bar:SetPoint("BOTTOMLEFT", 0, 3)
+        flash:SetScript("OnUpdate", function(self, elapsed)
+          self.t = self.t + elapsed
+          if self.t > FLASH_SECONDS then self:Hide() return end
+          self:SetAlpha(0.5 + 0.5 * math.sin(self.t * 4))
+        end)
+      end
+      flash:SetParent(target:GetParent())
+      flash:SetFrameLevel(target:GetFrameLevel() + 5)
+      flash:ClearAllPoints()
+      flash:SetPoint("TOPLEFT", target, "TOPLEFT", -4, 2)
+      flash:SetPoint("BOTTOMRIGHT", target, "BOTTOMRIGHT", 4, -2)
+      flash.t = 0
+      flash:SetAlpha(1)
+      flash:Show()
+    end)
+  end
+  -- (closing the options ends it: it doesn't come back glowing when they open again)
+  panel:HookScript("OnHide", function()
+    if flash then flash:Hide() end
+  end)
+end
+
 -- What GearPanel.lua (the Gear tab, loaded after this file) builds its page with: the same
 -- pieces as the other tabs. (A table, not locals: this file is near Lua's 200 locals.)
 ns.SettingsKit = {
-  panel = panel, pages = pages, refreshers = refreshers, sizers = sizers,
+  panel = panel, tabs = tabs, pages = pages, refreshers = refreshers, sizers = sizers,
   PageTitle = PageTitle, SectionTitle = SectionTitle, SectionLink = SectionLink, Note = Note,
   Switch = Switch, Below = Below, TextHeight = TextHeight,
   CONTENT_WIDTH = CONTENT_WIDTH, MARK_X = MARK_X, LABEL_X = LABEL_X, ROW_RIGHT = ROW_RIGHT,

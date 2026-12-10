@@ -115,6 +115,33 @@ local function InsideParts(s, a, b, out)
   end
 end
 
+-- The cost of walking straight from a to b off the paths in the rough shapes: OFF a yard, and
+-- in rough places the highest factor of the shapes there, along the whole line (without the walls).
+local function RoughCost(shapes, a, b, len)
+  local n0, n1, w0, w1 = math.min(a.n, b.n), math.max(a.n, b.n), math.min(a.w, b.w), math.max(a.w, b.w)
+  local parts = {}
+  for _, s in ipairs(shapes) do
+    if s.f > OFF and s.n1 >= n0 and s.n0 <= n1 and s.w1 >= w0 and s.w0 <= w1 then InsideParts(s, a, b, parts) end
+  end
+  if #parts == 0 then return len * OFF end
+  -- Where shapes overlap, the highest factor counts (once).
+  local cuts = {}
+  for _, p in ipairs(parts) do cuts[#cuts + 1], cuts[#cuts + 2] = p[1], p[2] end
+  table.sort(cuts)
+  local extra = 0
+  for i = 1, #cuts - 1 do
+    local t0, t1 = cuts[i], cuts[i + 1]
+    if t1 > t0 then
+      local m, f = (t0 + t1) / 2, OFF
+      for _, p in ipairs(parts) do
+        if p[1] <= m and m <= p[2] and p[3] > f then f = p[3] end
+      end
+      extra = extra + (t1 - t0) * (f - OFF)
+    end
+  end
+  return len * (OFF + extra)
+end
+
 -- A cave (area.cave) lies under the ground: the player is in it only indoors (on the hill above
 -- it, they are outside), and a straight line over it is fine.
 local function Inside(area, p)
@@ -154,11 +181,17 @@ local function Graph(continent)
   for wayIndex, way in ipairs(data.ways or {}) do
     -- (a way made from the terrain, "open", costs what walking off the paths does: it only wins
     -- where the straight line runs into a wall)
+    -- (and in rough places what walking there does: 09/12/2026, Moonglade, a way from the terrain
+    -- went over the meadow at the price of a yard anywhere, and the roads lost)
     local factor = way[1] == "road" and ROAD or way[1] == "open" and OFF or 1
     local prev, first
     for i = 2, #way - 1, 2 do
       local id = Add(way[i], way[i + 1], wayIndex)
-      if prev then Link(prev, id, Dist(g.nodes[prev], g.nodes[id]) * factor) end
+      if prev then
+        local a, b = g.nodes[prev], g.nodes[id]
+        local len = Dist(a, b)
+        Link(prev, id, way[1] == "open" and RoughCost(g.rough, a, b, len) or len * factor)
+      end
       first, prev = first or id, id
     end
     if first then
@@ -310,29 +343,7 @@ end
 local function OffCost(g, shapes, a, b)
   local len = Dist(a, b)
   if len == 0 then return 0 end
-  local walls = WallYards(g, a, b, len) * (WALL - OFF)
-  local n0, n1, w0, w1 = math.min(a.n, b.n), math.max(a.n, b.n), math.min(a.w, b.w), math.max(a.w, b.w)
-  local parts = {}
-  for _, s in ipairs(shapes) do
-    if s.f > OFF and s.n1 >= n0 and s.n0 <= n1 and s.w1 >= w0 and s.w0 <= w1 then InsideParts(s, a, b, parts) end
-  end
-  if #parts == 0 then return len * OFF + walls end
-  -- Where shapes overlap, the highest factor counts (once).
-  local cuts = {}
-  for _, p in ipairs(parts) do cuts[#cuts + 1], cuts[#cuts + 2] = p[1], p[2] end
-  table.sort(cuts)
-  local extra = 0
-  for i = 1, #cuts - 1 do
-    local t0, t1 = cuts[i], cuts[i + 1]
-    if t1 > t0 then
-      local m, f = (t0 + t1) / 2, OFF
-      for _, p in ipairs(parts) do
-        if p[1] <= m and m <= p[2] and p[3] > f then f = p[3] end
-      end
-      extra = extra + (t1 - t0) * (f - OFF)
-    end
-  end
-  return len * (OFF + extra) + walls
+  return RoughCost(shapes, a, b, len) + WallYards(g, a, b, len) * (WALL - OFF)
 end
 
 -- ---- Round the terrain's walls on their own grid ----

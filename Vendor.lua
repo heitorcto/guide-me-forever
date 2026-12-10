@@ -159,6 +159,10 @@ local function BoughtByGuide(itemID)
   return false
 end
 
+-- (Bags.lua asks the same before deleting anything to make room for the loot)
+ns.BoughtByGuide = BoughtByGuide
+function ns.IsToolItem(itemID) return TOOLS[itemID] == true end
+
 function ns.NoUseItems()
   local list = {}
   if not ns.ItemNoUse then return list end

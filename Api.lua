@@ -1501,6 +1501,40 @@ function Api.GetItemCount(itemID)
   return readable(count) and tonumber(count) or 0
 end
 
+-- Whether the effect an item gives when used is on you now (a potion's disguise: the Shadowy
+-- Potion, Jaedenar). By the item's spell id, else by its name; nil when the game can't tell.
+function Api.HasItemBuff(itemID)
+  local spellOf = lookup("C_Item.GetItemSpell") or lookup("GetItemSpell")
+  if not (spellOf and itemID) then return nil end
+  local name, spellID = spellOf(itemID)
+  if not (readable(name) or readable(spellID)) then return nil end
+  local byID = lookup("C_UnitAuras.GetPlayerAuraBySpellID")
+  if byID and spellID then
+    local ok, aura = pcall(byID, spellID)
+    if ok and aura then return true end
+  end
+  local byName = lookup("C_UnitAuras.GetAuraDataBySpellName")
+  if byName and name then
+    local ok, aura = pcall(byName, "player", name, "HELPFUL")
+    if ok and aura then return true end
+    ok, aura = pcall(byName, "player", name, "HARMFUL")
+    if ok and aura then return true end
+    return false
+  end
+  local unitAura = lookup("UnitAura")
+  if unitAura and name then
+    for _, filter in ipairs({ "HELPFUL", "HARMFUL" }) do
+      for i = 1, 40 do
+        local auraName, _, _, _, _, _, _, _, _, auraSpell = unitAura("player", i, filter)
+        if not auraName then break end
+        if readable(auraName) and (auraName == name or (spellID and auraSpell == spellID)) then return true end
+      end
+    end
+    return false
+  end
+  return nil
+end
+
 -- How many of an item you have in your bags and your bank (the bank counts once the game has
 -- seen it); the bags alone when the client can't tell.
 function Api.GetItemCountAll(itemID)
@@ -2812,6 +2846,46 @@ function Api.GetFreeBagSlots()
 end
 
 -- Full bags (Bags.lua, 22/11/2026) -----------------------------------------------------------
+
+-- Deletes what is in a bag slot (the game asks for a key press or a click of yours: call it
+-- from one). True when it went.
+function Api.DeleteBagItem(bag, slot)
+  local pickup = lookup("C_Container.PickupContainerItem") or lookup("PickupContainerItem")
+  local delete, cursor = lookup("DeleteCursorItem"), lookup("GetCursorInfo")
+  if not (pickup and delete and cursor) or cursor() then return false end
+  pickup(bag, slot)
+  if not cursor() then return false end
+  delete()
+  return true
+end
+
+-- The loot window: a hook on picking an item up from it (LootSlot), picking one up, how many
+-- there are, and each one's link and whether the game marks it as a quest item.
+function Api.HookLootSlot(fn)
+  local hook = lookup("hooksecurefunc")
+  if not (hook and lookup("LootSlot")) then return false end
+  hook("LootSlot", fn)
+  return true
+end
+function Api.LootSlot(slot)
+  local f = lookup("LootSlot")
+  if f then f(slot) end
+end
+function Api.GetNumLootItems()
+  local f = lookup("GetNumLootItems")
+  return f and f() or 0
+end
+function Api.GetLootSlotItem(slot)
+  local linkOf, infoOf = lookup("GetLootSlotLink"), lookup("GetLootSlotInfo")
+  local link = linkOf and linkOf(slot)
+  if type(link) ~= "string" then return nil end
+  local isQuest = false
+  if infoOf then
+    local ok, _, _, _, _, _, _, questItem = pcall(infoOf, slot)
+    isQuest = ok and questItem and true or false
+  end
+  return { link = link, itemID = tonumber(link:match("item:(%d+)")), isQuest = isQuest }
+end
 
 -- Uses (opens) what is in a bag slot: a clam, a satchel (from a key press or a click of yours).
 function Api.OpenBagItem(bag, slot)

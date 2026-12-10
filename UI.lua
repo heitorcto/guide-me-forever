@@ -224,10 +224,10 @@ ns.DISPLAY_FONT = DISPLAY
 -- (and the route plan's travel steps: fly, learn a flight path, home, hearth, boat, walk)
 local ACTION_COLOR = { accept = C.quest, complete = C.accent, turnin = C.quest, level = C.accent,
   fly = C.accent, fp = C.accent, sethearth = C.accent, hearth = C.accent, ride = C.accent, ["goto"] = C.accent,
-  buy = C.accent, prof = C.accent }
+  buy = C.accent, prof = C.accent, task = C.accent }
 local ACTION_MARK = { accept = "bang", complete = "objective", turnin = "query", level = "levelup",
   fly = "chevron", fp = "ring", sethearth = "hearth", hearth = "hearth", ride = "chevron", ["goto"] = "chevron",
-  buy = "coins", prof = "objective" } -- (prof: a profession guide's step, ProfGuide.lua)
+  buy = "coins", prof = "objective", task = "objective" } -- (prof: a profession guide's step, ProfGuide.lua)
 ns.ACTION_COLOR = ACTION_COLOR
 ns.ACTION_MARK = ACTION_MARK
 
@@ -400,30 +400,52 @@ local IconButton = ns.IconButton
 -- Links: the text in the accent with a thin line under it, which turns solid on hover. The
 -- silver accent is almost the body text's white, so the line is what says "you can click".
 -- The text must not have a fixed width (the line follows the words).
-local LINK_LINE_ALPHA = 0.4
+-- Something you click, as a button (09/12/2026, the user: underlined words "are zero intuitive for
+-- a button"): the words on a small card with a 1 px edge and a chevron at the end, lighter under
+-- the mouse. The card hugs the words (padded round them), so a caller keeps anchoring the text
+-- where it wants it: the text moves in by the padding on the side it is anchored to. The text is
+-- re-parented to the card so it draws over the card's fill. Returns the card (hide it with the
+-- text when there is nothing to click).
+C.cardHover = RGB("3A3A40") -- (opaque: a see-through fill showed the edge under it, 09/12/2026)
+local LINK_PAD_X, LINK_PAD_Y, LINK_CHEVRON = 9, 5, 12
+ns.LINK_PAD = 2 * LINK_PAD_X + LINK_CHEVRON
 function ns.LinkStyle(button, text)
-  local line = button:CreateTexture(nil, "ARTWORK")
-  if PixelUtil and PixelUtil.SetHeight then
-    PixelUtil.SetHeight(line, 1, 1) -- at least one screen pixel at any UI scale
-  else
-    line:SetHeight(1)
+  local card = CreateFrame("Frame", nil, button)
+  card:SetFrameLevel(button:GetFrameLevel())
+  card:SetPoint("TOPLEFT", text, "TOPLEFT", -LINK_PAD_X, LINK_PAD_Y)
+  card:SetPoint("BOTTOMRIGHT", text, "BOTTOMRIGHT", LINK_PAD_X + LINK_CHEVRON, -LINK_PAD_Y)
+  local edge = ns.RoundedRect(card, 5, C.edge, "BACKGROUND", 0, -8)
+  local fill = ns.RoundedRect(card, 4, C.card, "BACKGROUND", 1, -7)
+  local chevron = card:CreateTexture(nil, "ARTWORK")
+  chevron:SetTexture(MEDIA .. "chevron")
+  chevron:SetSize(10, 10)
+  chevron:SetPoint("RIGHT", -LINK_PAD_X + 2, 0)
+  text:SetParent(card)
+  text:SetDrawLayer("OVERLAY")
+  -- (in by the padding, on the side the text hangs from)
+  if text:GetNumPoints() == 1 then
+    local point, relative, relativePoint, x, y = text:GetPoint(1)
+    x = (x or 0) + (point:find("RIGHT") and -(LINK_PAD_X + LINK_CHEVRON) or LINK_PAD_X)
+    text:SetPoint(point, relative, relativePoint, x, y or 0)
   end
-  line:SetPoint("TOPLEFT", text, "BOTTOMLEFT", 0, -1)
-  line:SetPoint("TOPRIGHT", text, "BOTTOMRIGHT", 0, -1)
-  local function Rest()
-    text:SetTextColor(unpack(C.accent))
-    line:SetColorTexture(C.accent[1], C.accent[2], C.accent[3], LINK_LINE_ALPHA)
+  if (button:GetHeight() or 0) < 22 then button:SetHeight(22) end
+  local function Paint(over)
+    fill:SetColor(unpack(over and C.cardHover or C.card))
+    edge:SetColor(unpack(over and { 1, 1, 1, 0.3 } or C.edge))
+    local color = over and C.text or C.accent
+    text:SetTextColor(unpack(color))
+    chevron:SetVertexColor(color[1], color[2], color[3], over and 1 or 0.7)
   end
-  button:SetScript("OnEnter", function()
-    text:SetTextColor(unpack(C.text))
-    line:SetColorTexture(C.text[1], C.text[2], C.text[3], 1)
-  end)
-  button:SetScript("OnLeave", Rest)
-  Rest()
-  return line
+  button:SetScript("OnEnter", function() Paint(true) end)
+  button:SetScript("OnLeave", function() Paint(false) end)
+  Paint(false)
+  -- (no words, no card)
+  hooksecurefunc(text, "SetText", function(_, value) card:SetShown(not card.off and value ~= nil and value ~= "") end)
+  card:SetShown((text:GetText() or "") ~= "")
+  return card
 end
 
--- A line of text you can click (left aligned, underlined).
+-- A line of text you can click (left aligned, as a small button: ns.LinkStyle).
 local function LinkButton(parent, width, label, onClick)
   local button = CreateFrame("Button", nil, parent)
   button:SetSize(width, 18)
@@ -440,7 +462,7 @@ local function LinkButton(parent, width, label, onClick)
     text:SetWordWrap(false)
     text:SetText(label)
     local full = text.GetUnboundedStringWidth and text:GetUnboundedStringWidth() or text:GetStringWidth() or 0
-    text:SetWidth(math.max(1, math.min(math.ceil(full) + 1, self:GetWidth())))
+    text:SetWidth(math.max(1, math.min(math.ceil(full) + 1, self:GetWidth() - ns.LINK_PAD)))
   end
   return button
 end
@@ -778,6 +800,7 @@ local settingsButton = IconButton(window, 18, "gear", function()
   ns.ToggleSettings()
 end)
 settingsButton:SetPoint("RIGHT", collapseButton, "LEFT", -1, 0)
+ns.settingsButton = settingsButton -- (WhatsNew.lua puts a dot on it while there is news unread)
 
 -- All the guide's steps (StepList.lua).
 local listButton = IconButton(window, 18, "list", function()
@@ -1277,6 +1300,26 @@ local careRows = {}
 for i = 1, CARE_ROWS do
   local row = CreateFrame("Button", nil, window)
   row:SetSize(WIDTH - 2 * PAD + 8, 22)
+  -- A row you go somewhere with (care.button: the missed chain, Guide.lua ns.ChainCare) looks like
+  -- a button: a card with an edge and a chevron at the right end (09/12/2026, a guild member
+  -- through the user: nobody noticed the chain's row could be clicked). Under the mouse the edge
+  -- and the chevron light up, like the cards at a guide's end.
+  row.edge = ns.RoundedRect(row, 6, C.none, "BACKGROUND", 0, -8)
+  row.fill = ns.RoundedRect(row, 5, C.none, "BACKGROUND", 1, -7)
+  row.go = row:CreateTexture(nil, "ARTWORK")
+  row.go:SetSize(12, 12)
+  row.go:SetPoint("RIGHT", -8, 0)
+  row.go:SetTexture(MEDIA .. "chevron")
+  row.go:Hide()
+  function row:Look(lit)
+    local button = self.care and self.care.button
+    local edge = C.none
+    if button then edge = lit and { C.accent[1], C.accent[2], C.accent[3], 0.6 } or C.edge end
+    self.edge:SetColor(unpack(edge))
+    self.fill:SetColor(unpack(button and C.card or C.none))
+    self.go:SetShown(button and true or false)
+    self.go:SetVertexColor(unpack(lit and C.accent or C.dim))
+  end
   row.background = ns.RoundedRect(row, 5, C.none)
   row.mark = row:CreateTexture(nil, "ARTWORK")
   row.mark:SetSize(MARK - 2, MARK - 2)
@@ -1290,6 +1333,7 @@ for i = 1, CARE_ROWS do
   row.text:SetPoint("LEFT", TEXT_X - (PAD - 4), 0)
   row:SetScript("OnEnter", function(self)
     self.background:SetColor(unpack(C.hover))
+    self:Look(true)
     if not self.care then return end
     GameTooltip:SetOwner(self, "ANCHOR_LEFT")
     for n, tip in ipairs(self.care.tip or {}) do
@@ -1300,6 +1344,7 @@ for i = 1, CARE_ROWS do
   end)
   row:SetScript("OnLeave", function(self)
     self.background:SetColor(unpack(C.none))
+    self:Look(false)
     GameTooltip:Hide()
   end)
   -- (a right click too: the Gear tab's spec line keeps the recommended spec, Gear.lua)
@@ -1406,10 +1451,10 @@ local function ApplyWidth(w)
   window:SetWidth(width)
   detail:SetWidth(width - 2 * PAD)
   rewardText:SetWidth(textWidth)
-  jumpButton:SetWidth(textWidth)
+  jumpButton:SetWidth(width - 2 * PAD)
   nextButton:SetWidth(width - 2 * PAD)
   dungeonButton:SetWidth(width - 2 * PAD)
-  tripBack:SetWidth(textWidth)
+  tripBack:SetWidth(width - 2 * PAD)
   for _, row in ipairs(levelRows) do
     row:SetWidth(width - 2 * PAD + 8)
     row.text:SetWidth(textWidth)
@@ -1422,7 +1467,7 @@ local function ApplyWidth(w)
   trainerRow.text:SetWidth(textWidth)
   for _, row in ipairs(careRows) do
     row:SetWidth(width - 2 * PAD + 8)
-    row.text:SetWidth(textWidth - ((row.care and row.care.dismiss) and 20 or 0))
+    row.text:SetWidth(textWidth - (((row.care and row.care.dismiss) or (row.care and row.care.button)) and 20 or 0))
   end
   levelBar:SetWidth(width - 2 * PAD)
   zoneBar:SetWidth(width - 2 * PAD)
@@ -1548,8 +1593,9 @@ local function Layout()
         tripBack.text:SetText(onWay == "trainer" and L.UI_SKIP_TRAINER or onWay == "vendor" and L.UI_SKIP_VENDOR
           or state.guide and state.guide.kind == "profession" and L.UI_TRIP_BACK_GUIDE or L.UI_TRIP_BACK)
         tripBack:ClearAllPoints()
-        tripBack:SetPoint("TOPLEFT", body, "TOPLEFT", TEXT_X, y - 4)
-        y = y - 4 - 18
+        -- (the button's edge on the marks' line, PAD, like the rows: ns.LinkStyle)
+        tripBack:SetPoint("TOPLEFT", body, "TOPLEFT", PAD, y - 6)
+        y = y - 6 - 22 - 2
         tripBackShown = true
       end
     end
@@ -1564,8 +1610,8 @@ local function Layout()
   jumpButton:SetShown(showJump)
   if showJump then
     jumpButton:ClearAllPoints()
-    jumpButton:SetPoint("TOPLEFT", window, "TOPLEFT", TEXT_X, y - 6)
-    y = y - 6 - 18
+    jumpButton:SetPoint("TOPLEFT", window, "TOPLEFT", PAD, y - 8)
+    y = y - 8 - 22 - 2
   end
 
   local showNextGuide = state.step == nil and state.nextGuide ~= nil
@@ -1617,11 +1663,14 @@ local function Layout()
     row:SetShown(shown)
     if shown then
       row:ClearAllPoints()
-      row:SetPoint("TOPLEFT", window, "TOPLEFT", PAD - 4, y - (rowAbove and 2 or 8))
+      -- (a button row stands a little apart, and a little taller)
+      local button = row.care.button
+      local gap = (rowAbove and 2 or 8) + (button and 4 or 0)
+      row:SetPoint("TOPLEFT", window, "TOPLEFT", PAD - 4, y - gap)
       -- (two lines at most: a long chain or quest name isn't cut at the window's edge)
-      local height = math.max(22, math.ceil(row.text:GetStringHeight() or 14) + 8)
+      local height = math.max(button and 28 or 22, math.ceil(row.text:GetStringHeight() or 14) + (button and 12 or 8))
       row:SetHeight(height)
-      y = y - (rowAbove and 2 or 8) - height
+      y = y - gap - height
       rowAbove = true
     end
   end
@@ -1691,7 +1740,12 @@ local function Layout()
 
   if grip then grip:SetShown(not ns.GetSetting("lockFrames")) end
   PinTop() -- so the new height moves only the bottom
-  window:SetHeight(-y + PAD - 2)
+  -- While the corner grip is dragged, the height doesn't shrink (10/12/2026, the user: "o ponto de
+  -- arraste dele some... ele solta do meu cursor"): a wider window takes fewer lines, the bottom
+  -- rose and the grip went out from under the cursor. It shrinks on the drop.
+  local height = -y + PAD - 2
+  if grip and grip.sizing and grip.startHeight then height = math.max(height, grip.startHeight) end
+  window:SetHeight(height)
 
   local unmeasured = (linesUsed > 0 and lines[1].text:GetStringHeight() == 0)
     or ((detail:GetText() or "") ~= "" and detail:GetStringHeight() == 0)
@@ -1711,6 +1765,7 @@ end
 grip = CreateFrame("Button", nil, window)
 grip:SetSize(14, 14)
 grip:SetPoint("BOTTOMRIGHT", 0, 0)
+grip:SetHitRectInsets(-6, 0, -6, 0) -- (a bit more to grab than the dots)
 grip:SetFrameLevel(window:GetFrameLevel() + 20)
 grip.dots = {}
 for column = 0, 2 do
@@ -1732,6 +1787,7 @@ local function StopSizing()
   grip.sizing = false
   grip:SetScript("OnUpdate", nil)
   ns.UISettings("window").width = width
+  Layout() -- (the height held while dragging follows the stop again)
   if not grip:IsMouseOver() then GripColor(C.dim, 0.45) end
 end
 
@@ -1744,8 +1800,10 @@ grip:SetScript("OnMouseDown", function(self, button)
   PinTop() -- the left side stays where it is
   local scale = window:GetEffectiveScale()
   local startX, startWidth = Api.GetCursorPosition() / scale, width
-  self.sizing = true
+  self.sizing, self.startHeight = true, window:GetHeight()
   self:SetScript("OnUpdate", function()
+    -- (the button let go somewhere the game didn't tell the grip: the sizing ends)
+    if IsMouseButtonDown and not IsMouseButtonDown("LeftButton") then return StopSizing() end
     if ApplyWidth(startWidth + Api.GetCursorPosition() / scale - startX) then Layout() end
   end)
 end)
@@ -2110,13 +2168,47 @@ end
 
 -- Tips about the step's quest (ns.StepTips: the guides' `tips`, in our words; 22/11/2026): one
 -- line each under the step, "Dica" in the accent colour and the tip in the secondary text.
+-- A tip's sentences, one per line (10/12/2026, the user: a long tip in one block was "péssimo pra
+-- ler"): split after ". " and "! " (not "? ": the answer follows) and before a numbered "2) ", not inside a number ("2.5").
+local function TipSentences(tip)
+  local marked = tip:gsub("([%.!])%s+(%S)", function(stop, next)
+    if next:match("[%l%d]") and not next:match("%d%)") then return stop .. " " .. next end
+    return stop .. "\1" .. next
+  end)
+  marked = marked:gsub("%s+(%d+%)%s)", "\1%1")
+  local out = {}
+  for part in marked:gmatch("[^\1]+") do
+    part = part:gsub("^%s+", ""):gsub("%s+$", "")
+    if part ~= "" then out[#out + 1] = part end
+  end
+  return out
+end
+
 local function TipText(step)
   local tips = ns.StepTips(step)
   if not tips then return nil end
-  local lines = {}
-  for i, tip in ipairs(tips) do
-    lines[i] = Hex(C.accent) .. L.TIP_LABEL .. "|r" .. DIM_CODE .. ": " .. tip .. "|r"
+  -- (all the step's tips under one "Tip": one sentence stays on the label's line)
+  local parts, how = {}, {}
+  for _, tip in ipairs(tips) do
+    if tip.how then
+      how[#how + 1] = tip.text
+    else
+      for _, part in ipairs(TipSentences(tip.text)) do parts[#parts + 1] = part end
+    end
   end
+  -- (what the step asks: plain lines, before any tip)
+  local lines = {}
+  for _, text in ipairs(how) do lines[#lines + 1] = text end
+  if #parts == 1 then
+    lines[#lines + 1] = Hex(C.accent) .. L.TIP_LABEL .. "|r" .. DIM_CODE .. ": " .. parts[1] .. "|r"
+  elseif #parts > 1 then
+    lines[#lines + 1] = Hex(C.accent) .. L.TIP_LABEL .. "|r"
+    for _, part in ipairs(parts) do
+      -- (a numbered item keeps its number; the rest get a bullet)
+      lines[#lines + 1] = DIM_CODE .. (part:match("^%d+%)") and part or ("• " .. part)) .. "|r"
+    end
+  end
+  if #lines == 0 then return nil end
   return table.concat(lines, "\n")
 end
 
@@ -2291,6 +2383,16 @@ end
 
 -- The stop: a title saying where (or the quest, for one quest's objectives), then a line per
 -- thing to do there.
+-- A hand-in right by you that the guide leaves for the way back, because the stop then gives a
+-- timed quest (Guide.lua's HandInOnTheWay: Nami at Everlook, before the flight to Moonglade).
+local function TimedLaterLine(guide, state)
+  local later = state.timedLater
+  local step = later and guide and guide.steps[later.step]
+  if not (step and step.quest) then return end
+  AddLine(nil, nil, L.STOP_TIMED_LATER:format(QUEST_CODE .. ns.QuestTitle(guide, step.quest) .. "|r",
+    QUEST_CODE .. ns.QuestTitle(guide, later.quest) .. "|r"), C.dim)
+end
+
 local function ShowStop(guide, state)
   -- You died as the route said: the spirit healer brings you back by the stop.
   local skip = Api.IsGhost() and ns.DeathSkipTarget and ns.DeathSkipTarget()
@@ -2445,7 +2547,9 @@ local function ShowStop(guide, state)
   -- which usually say where. With the game's mark, the arrow and the maps follow it.
   local step = state.step
   if step.action == "complete" and not step.x and not step.dungeon and state.stepStatus == ns.PENDING
-    and not state.holding and not ns.GameMarkFor(step.quest) and not ns.PackToOpen(guide, step) then
+    and not state.holding and not ns.GameMarkFor(step.quest) and not ns.PackToOpen(guide, step)
+    -- (a tip says where instead: the materials of the dreadsteed, from the auction house)
+    and not (ns.StepTips and #(ns.StepTips(step) or {}) > 0) then
     local said = Api.GetQuestLogText(step.quest)
     AddLine(nil, nil, said and L.UI_NO_SPOT:format(said) or L.UI_NO_SPOT_PLAIN, C.dim)
   end
@@ -2498,6 +2602,7 @@ local function ShowStop(guide, state)
   if state.hearthLater then
     AddLine(nil, nil, L.STOP_HEARTH_LATER:format(state.hearthLater.place), C.dim)
   end
+  TimedLaterLine(guide, state)
   -- An inn you will come back to: make it your home.
   if state.home then
     AddLine("hearth", C.accent, L.STOP_HOME, C.text)
@@ -2506,6 +2611,13 @@ local function ShowStop(guide, state)
   local freeSlots = ns.BagWarning and ns.BagWarning()
   if freeSlots then
     AddLine("bang", C.warning, L.STOP_BAGS_FULL:format(freeSlots), C.text)
+  end
+  -- A grey item deleted to make room for a loot worth it, for a while (Bags.lua).
+  local deletedLink, deletedCount, deletedFor
+  if ns.BagsDeleted then deletedLink, deletedCount, deletedFor = ns.BagsDeleted() end
+  if deletedLink then
+    local what = deletedCount and deletedCount > 1 and (deletedLink .. " x" .. deletedCount) or deletedLink
+    AddLine(nil, nil, deletedFor and L.STOP_BAGS_DELETED_FOR:format(what, deletedFor) or L.STOP_BAGS_DELETED:format(what), C.dim)
   end
   -- In a group: where the others are (Group.lua).
   local groupLine = ns.GroupLine and ns.GroupLine(state)
@@ -2558,6 +2670,7 @@ local function Render(state)
       AddLine("chevron", C.accent, route.title, C.text, true)
       detail:SetText("")
       if route.detail then AddLine(nil, nil, route.detail, C.dim) end
+      TimedLaterLine(guide, state)
     else
       local zone = ns.ZoneName(ns.StepMap(guide, step))
       stopTitle:SetText(ns.TravelTitle(guide, step))
@@ -2605,7 +2718,16 @@ local function Render(state)
         nextButton:SetChoice(nextGuide.kind == "dungeon" and "dungeon" or "levelup",
           L.UI_GO_TO_NEXT_NAMED:format(ns.GuideLevels(nextGuide)), ns.GuideTitle(nextGuide))
       end
-      if dungeon then
+      if dungeon and dungeon.mount then
+        -- (the class's level 60 mount, a guide of its own)
+        text = text .. "\n\n" .. L.CLASS_MOUNT_NEXT
+        dungeonButton:SetChoice("shield", L.UI_CLASS_MOUNT_CARD:format(state.classDungeonCount or 0), ns.GuideTitle(dungeon))
+      elseif dungeon and guide.kind == "class" then
+        -- (a finished class guide: your class's quests that go through a dungeon, like the
+        -- warlock's dreadsteed, are in that dungeon's guide)
+        text = text .. "\n\n" .. L.CLASS_MORE_IN_DUNGEON
+        dungeonButton:SetChoice("dungeon", L.UI_CLASS_IN_DUNGEON:format(state.classDungeonCount or 0), ns.GuideTitle(dungeon))
+      elseif dungeon then
         dungeonButton:SetChoice("dungeon", L.UI_GO_TO_DUNGEON:format(ns.GuideLevels(dungeon)), ns.GuideTitle(dungeon))
       end
       detail:SetText(text)
@@ -2664,7 +2786,8 @@ local function Render(state)
     end
     -- (the "x" takes the text's right end)
     row.dismiss:SetShown(care ~= nil and care.dismiss ~= nil)
-    row.text:SetWidth(width - TEXT_X - PAD - ((care and care.dismiss) and 20 or 0))
+    row:Look(false)
+    row.text:SetWidth(width - TEXT_X - PAD - (((care and care.dismiss) or (care and care.button)) and 20 or 0))
   end
 
   UpdateBars(state)

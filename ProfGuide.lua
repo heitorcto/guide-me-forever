@@ -528,11 +528,172 @@ local function Needs(guide, step, p)
   return ns.CraftStageNeeds(guide.skill, step.stage, p and p.rank or 1, p and p.max or 75)
 end
 
+-- One trip to a trainer far from any auction house (10/12/2026, the user, Alchemy with Kylanna
+-- Windwhisper in Feralas: "treino com o cara até tal nível, aí eu tenho que voltar lá para casa de
+-- leilão... comprar as coisas, depois voltar pro cara"; "compra toda essa lista aqui e vai lá
+-- treinar do lado do treinador"). When the next trainer the guide sends you to has no auction house
+-- near (none of the trainers who teach that step), the materials of every craft from your skill up
+-- to where the guide would send you somewhere else again (a trainer or vendor not next to that one,
+-- or the cap you will have) are one list: bought at once, and the crafts made next to the trainer,
+-- before and after training. { trainer, index (the trainer's step), upTo, materials, make }, or nil.
+local AUCTION_NEAR = 400 -- yards: a trainer this near an auction house is not far from it
+local batchKept = {}
+local function NearAuction(point)
+  local n, w, c = WorldOf(point)
+  if not n then return true end
+  local faction = Api.GetPlayerFaction()
+  local wanted = faction == "Horde" and "H" or "A"
+  local services = ns.travelData and ns.travelData.services
+  for _, a in ipairs(services and services.auctioneer or {}) do
+    if (a.faction == nil or a.faction == "AH" or a.faction == wanted)
+      and not (ns.IsEnemyHome and ns.IsEnemyHome(a.mapID, faction))
+      and DistanceOf(a, n, w, c) <= AUCTION_NEAR then
+      return true
+    end
+  end
+  return false
+end
+
+local function Batch(guide)
+  local p = Mine(guide.skill)
+  local plan = Plan(guide.skill)
+  if not (p and plan) or GATHER[guide.skill] or guide.skill == SKINNING then return nil end
+  local now = Api.GetTime()
+  local kept = batchKept[guide.skill]
+  if kept and now - kept.at < 2 and kept.rank == p.rank and kept.max == p.max then
+    -- (what you have changes with every purchase: counted again)
+    for _, m in ipairs(kept.batch and kept.batch.materials or {}) do m.have = Api.GetItemCountAll(m.item) end
+    return kept.batch
+  end
+  local batch
+  local pending, _, status = ns.ProfessionGuideState(guide)
+  local level = Api.GetPlayerLevel() or 0
+  local steps = guide.steps
+  -- the next place the guide sends you to: a trainer far from an auction house, or no batch
+  local farIndex, trainer
+  for i = pending[1] or #steps + 1, #steps do
+    local step = steps[i]
+    if status[i] ~= DONE then
+      if step.kind == "train" then
+        if level >= (step.level or 0) then
+          local trainers = ns.ProfessionTrainers and ns.ProfessionTrainers(guide.skill, TrainerUpTo(guide, step)) or {}
+          local nearest, nearestD
+          local _, _, _, pn, pw, pc = Here()
+          for _, t in ipairs(trainers) do
+            if NearAuction(t.trainer) then nearest = nil break end
+            local d = pn and DistanceOf(t.trainer, pn, pw, pc) or 0
+            if not nearestD or d < nearestD then nearest, nearestD = t.trainer, d end
+          end
+          if nearest then farIndex, trainer = i, nearest end
+        end
+        break
+      elseif step.kind == "buy" or step.kind == "book" then
+        -- (a recipe bought where there is an auction house on the way, Booty Bay's Glyx Brewright:
+        -- the list is bought there too)
+        local nearAuction = false
+        for _, v in ipairs(ns.RecipeVendors and ns.RecipeVendors(guide.skill) or {}) do
+          for _, id in ipairs(v.vendor.items or {}) do
+            if id == step.item and NearAuction(v.vendor) then nearAuction = true end
+          end
+        end
+        if not nearAuction then break end
+      elseif step.kind == "rquest" then
+        break
+      end
+    end
+  end
+  if farIndex then
+    local far = steps[farIndex]
+    local cap = math.max(p.max or 0, far.cap or 0)
+    local upTo = plan[#plan].to
+    local n, w, c = WorldOf(trainer)
+    for j = farIndex + 1, #steps do
+      local step = steps[j]
+      if status[j] ~= DONE and step.kind ~= "craft" then
+        if (step.kind == "train" or step.kind == "buy" or step.kind == "book")
+          and level >= (step.level or 0) and PlaceNear(guide, step, n, w, c, NEAR_YARDS) then
+          if step.cap then cap = math.max(cap, step.cap) end
+        else
+          upTo = step.at
+          break
+        end
+      end
+    end
+    upTo = math.min(upTo, cap)
+    -- (worth it only when something is made after training there)
+    if upTo > (far.cap and (p.max or 0) or far.at) and ns.CraftShopping then
+      local shopping = ns.CraftShopping(guide.skill, p.rank, upTo)
+      if shopping and #shopping.materials > 0 then
+        batch = { trainer = trainer, index = farIndex, upTo = upTo, materials = shopping.materials, make = shopping.make }
+      end
+    end
+  end
+  batchKept[guide.skill] = { at = now, rank = p.rank, max = p.max, batch = batch }
+  return batch
+end
+ns.ProfessionBatch = Batch
+
+-- What the batch still needs bought: from the auction house (anything but a vendor's), and from a
+-- vendor.
+local function BatchMissing(batch)
+  local auction, vendor = {}, {}
+  for _, m in ipairs(batch.materials) do
+    if (m.have or 0) < m.need then
+      if SourceOf(m) == "vendor" then vendor[#vendor + 1] = m.item else auction[#auction + 1] = m end
+    end
+  end
+  return auction, vendor
+end
+
+-- The batch's list for the auction house panel (CraftPlan.lua's shopping list), or nil.
+function ns.ProfessionBatchShopping(skill)
+  local guide = ns.ProfessionGuideFor(skill)
+  local batch = guide and Batch(guide)
+  if not batch then return nil end
+  return batch.materials, batch.upTo
+end
+
+-- Where to go for a batch: a vendor for what a vendor sells, the auction house for the rest, then
+-- the trainer, to craft next to it. For the craft steps before that trainer and the trainer's own.
+local function BatchTarget(guide, step)
+  local batch = Batch(guide)
+  if not batch or not (step.kind == "craft" or guide.steps[batch.index] == step) then return nil end
+  -- (by the trainer, its own step is done there and then: train first)
+  if step.kind == "train" then
+    local mapID, _, _, pn, pw, pc = Here()
+    if mapID and DistanceOf(batch.trainer, pn, pw, pc) <= NEAR_YARDS then return nil end
+  end
+  local auction, vendor = BatchMissing(batch)
+  if #vendor > 0 and ns.ReagentVendor then
+    local seller = ns.ReagentVendor(vendor) or ns.ReagentVendor(vendor[1])
+    if seller then
+      local names = {}
+      for _, item in ipairs(vendor) do names[#names + 1] = ns.CraftItemName(item) end
+      return NpcTarget(seller, L.PGUIDE_BUY_FROM:format(NameOf(seller)), table.concat(names, ", "))
+    end
+  end
+  if #auction > 0 then
+    local auctioneer = ns.WhereChoose and ns.WhereChoose("auction")
+    if auctioneer then
+      return NpcTarget(auctioneer, L.PGUIDE_BATCH_AH_TITLE,
+        L.PGUIDE_BATCH_AH_DETAIL:format(ns.ProfessionName(guide.skill) or "?", batch.upTo, NameOf(batch.trainer)))
+    end
+  end
+  return NpcTarget(batch.trainer, L.PGUIDE_BATCH_GO_TITLE:format(NameOf(batch.trainer)),
+    L.PGUIDE_BATCH_GO_DETAIL:format(ns.ZoneName(batch.trainer.mapID)))
+end
+
 -- Where the step is done, as a trip target (Guide.lua puts it in state.trainer: the arrow, the way
 -- there, the maps), or nil (making something is done anywhere).
 function ns.ProfessionStepTarget(guide, step)
   if not (guide and step) then return nil end
   local p = Mine(guide.skill)
+  -- (a gathering route you asked for still comes first: MaterialCare)
+  local trip = ns.charDB and ns.charDB.profTrip
+  if not (trip and trip.kind == "gather" and trip.forItem) then
+    local target = BatchTarget(guide, step)
+    if target then return target end
+  end
   if step.kind == "start" or step.kind == "train" then
     local trainer = TrainerFor(guide, step)
     if not trainer then return nil end
@@ -707,6 +868,34 @@ function ns.ProfessionNearby(guide, state)
   return nil
 end
 
+-- A batch's lines in the stop (Batch): why, and the whole list with what you have.
+local function BatchLines(guide, batch, Add)
+  local profession = ns.ProfessionName(guide.skill) or "?"
+  local auction, vendor = BatchMissing(batch)
+  local who, zone = NameOf(batch.trainer), ns.ZoneName(batch.trainer.mapID)
+  if #auction + #vendor > 0 then
+    Add({ text = L.PGUIDE_BATCH:format(who, zone, profession, batch.upTo), note = true, warn = true, mark = "coins", key = "batch" })
+  else
+    Add({ text = L.PGUIDE_BATCH_READY:format(profession, batch.upTo, who, zone), note = true, warn = true, mark = "check",
+      key = "batch" })
+  end
+  for _, e in ipairs(batch.make or {}) do
+    if (e.crafts or 0) > 0 then
+      Add({ text = L.PGUIDE_MAKE:format(e.crafts, ns.CraftItemName(e.item)), mark = "objective", key = "bmake:" .. e.item })
+    end
+  end
+  for _, m in ipairs(batch.materials) do
+    local have = math.min(m.have or 0, m.need)
+    local bank = ns.CraftInBank(m)
+    local text = bank > 0 and L.PGUIDE_MATERIAL_BANK:format(ns.CraftItemName(m.item), have, m.need, bank)
+      or L.PGUIDE_MATERIAL:format(ns.CraftItemName(m.item), have, m.need)
+    local sub = have < m.need and ns.CraftSourceText(SourceOf(m)) or (bank > 0 and L.PGUIDE_BANK_FETCH) or nil
+    Add({ text = text, sub = sub, done = have >= m.need and bank == 0, mark = "objective", key = "bmat:" .. m.item })
+  end
+  local cost = ns.CraftCost and ns.CraftCost(batch.materials)
+  if cost and cost > 0 and Api.MoneyText then Add({ text = L.PGUIDE_COST:format(Api.MoneyText(cost)), note = true, key = "bcost" }) end
+end
+
 -- The stop's view: { title, detail, lines = { { text, sub, mark, done, main, note, warn, key } } }.
 -- `main`: the line to do now (on the silver strip, unless the way there is first); `note`: a quiet
 -- line; `warn`: a note with the warning pin.
@@ -743,6 +932,8 @@ function ns.ProfessionStopView(guide, state)
         main = true, mark = "plus", key = "recipe:" .. index })
     end
     if wait then Add({ text = wait, note = true, key = "wait" }) end
+    local batch = not isDone and Batch(guide)
+    if batch and guide.steps[batch.index] == step then BatchLines(guide, batch, Add) end
     if #(step.recipes or {}) > 0 and unsure and not isDone then
       Add({ text = L.PGUIDE_UNSURE:format(name), note = true, key = "unsure" })
     end
@@ -776,6 +967,9 @@ function ns.ProfessionStopView(guide, state)
     elseif stage and stage.unsure and not isDone then
       Add({ text = L.PGUIDE_UNSURE_REP, note = true, key = "rep" })
     end
+    -- (on the way to a trainer far from an auction house: the list to buy here too)
+    local batch = not isDone and Batch(guide)
+    if batch then BatchLines(guide, batch, Add) end
     if wait then Add({ text = wait, note = true, key = "wait" }) end
     if unsure and not isDone then Add({ text = L.PGUIDE_UNSURE:format(name), note = true, key = "unsure" }) end
   elseif step.kind == "craft" then
@@ -791,12 +985,14 @@ function ns.ProfessionStopView(guide, state)
         Add({ text = L.PGUIDE_SHORT_CRAFT:format(recipe, step.from, step.to), main = true, key = "craft" })
       end
       if need.gap then Add({ text = L.PLAN_GAP:format(rank, need.stage.from), note = true, warn = true, mark = "bang", key = "gap" }) end
-      for _, e in ipairs(need.make or {}) do
+      local batch = Batch(guide)
+      if batch then BatchLines(guide, batch, Add) end
+      for _, e in ipairs(not batch and need.make or {}) do
         if (e.crafts or 0) > 0 then
           Add({ text = L.PGUIDE_MAKE:format(e.crafts, ns.CraftItemName(e.item)), mark = "objective", key = "make:" .. e.item })
         end
       end
-      for _, m in ipairs(need.materials or {}) do
+      for _, m in ipairs(not batch and need.materials or {}) do
         local have = math.min(m.have or 0, m.need)
         -- (some in the bank: said, and not ticked until they are in your bags)
         local bank = ns.CraftInBank(m)
@@ -805,15 +1001,16 @@ function ns.ProfessionStopView(guide, state)
         local sub = have < m.need and ns.CraftSourceText(SourceOf(m)) or (bank > 0 and L.PGUIDE_BANK_FETCH) or nil
         Add({ text = text, sub = sub, done = have >= m.need and bank == 0, mark = "objective", key = "mat:" .. m.item })
       end
-      if need.capped then Add({ text = L.PGUIDE_CRAFT_CAPPED:format(need.upTo), note = true, key = "capped" }) end
-      -- (the next rank can be learned already: when you pass by a trainer)
-      for i, s in ipairs(guide.steps) do
+      if need.capped and not batch then Add({ text = L.PGUIDE_CRAFT_CAPPED:format(need.upTo), note = true, key = "capped" }) end
+      -- (the next rank can be learned already: when you pass by a trainer; with a batch, its line says
+      -- where)
+      for i, s in ipairs(not batch and guide.steps or {}) do
         if s.kind == "train" and s.cap and state.reason and state.reason[i] == "later" then
           Add({ text = L.PGUIDE_CAN_TRAIN:format(s.cap), note = true, key = "canTrain" })
           break
         end
       end
-      local cost = ns.CraftCost and ns.CraftCost(need.materials)
+      local cost = not batch and ns.CraftCost and ns.CraftCost(need.materials)
       if cost and cost > 0 and Api.MoneyText then Add({ text = L.PGUIDE_COST:format(Api.MoneyText(cost)), note = true, key = "cost" }) end
       -- (what it makes is better than what you wear: worth keeping one)
       local better = Upgrade(need.stage.item)

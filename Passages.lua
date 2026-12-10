@@ -26,6 +26,17 @@ local WALK_STEP = 40 -- yards between two looks: more than that is a flight, a h
 local SAME_PASSAGE = 30 -- yards: a passage this close to a known one is the same one
 local DOOR_REACH = 300 -- yards: farther than this from the door you came in by, it isn't the way
 local FAR_FROM_DOOR = 150 -- yards: a target this far from the door you came in by is not in there
+local VIA_DOOR = 60 -- yards: a door this near the step's way in (its `via`) is that way in
+local AT_TARGET = 35 -- yards: indoors this near the target, you are where it is (never "go out")
+-- yards: "go out" only this near the door you came in by. Farther in, you are deep in a big place
+-- (a cave like the Shadow Hold in Jaedenar runs hundreds of yards), and a target away from the door
+-- may well be in there too: better the arrow straight to it than out of a cave you need to be in.
+-- It also drops a door learned somewhere else (an "Exit" 1,229 yards away, 10/12/2026).
+local LEAVE_REACH = 100
+-- yards: walking out this near the door you came in by is going out by it. Farther from it, the game
+-- took you as outdoors inside the same place (big caves have parts flagged as outdoors): you are
+-- still in, and the next "indoors" is no door.
+local EXIT_NEAR = 40
 local OUTSIDE = 0 -- targets[key] for a target reached outdoors
 local RULES = 2 -- how targets are learned (Store drops the ones learned by an older rule)
 local MAX_DOORS = 3000
@@ -100,9 +111,21 @@ function ns.CapitalOf(mapID)
 end
 
 -- The gates of a capital: the ones learned walking through them, else the built-in ones.
+-- A gate's outside on a zone's map: the Deeprun Tram's tunnel is on the continent's map, and it
+-- was learned as a gate of Stormwind and Ironforge (10/12/2026: from inside Blackrock Mountain the
+-- way walked straight to that "gate", over the mountains).
+local function OnZone(point)
+  local info = point and point.mapID and Api.GetMapInfo(point.mapID)
+  return info ~= nil and info.mapType == 3
+end
+
 function ns.GatesOf(capital)
   local learned = ns.db and ns.db.passages and ns.db.passages.gates[capital]
-  if learned and #learned > 0 then return learned end
+  if learned and #learned > 0 then
+    local good = {}
+    for _, gate in ipairs(learned) do if OnZone(gate.outside) then good[#good + 1] = gate end end
+    if #good > 0 then return good end
+  end
   return CAPITALS[capital] or {}
 end
 
@@ -133,6 +156,14 @@ end
 
 local last -- the previous look: { mapID, x, y, indoors, time }
 local lastDoor -- index of the door you last walked in by (nil when you got here otherwise)
+-- true while the game takes you as outdoors in a part of the place you walked into (you went
+-- "out" far from the door you came in by): you are still inside it.
+local pocket = false
+
+-- Whether you are inside: the game says so, or you are in an outdoors-flagged part of a place.
+local function Inside(here)
+  return here.indoors or pocket
+end
 
 local function Here()
   local mapID = Api.GetPlayerMapID()
@@ -150,6 +181,7 @@ local function LearnGate(from, to)
   local capital = fromCapital or toCapital
   local inside = fromCapital and from or to
   local outside = fromCapital and to or from
+  if not OnZone(outside) then return end
   local gates = Store().gates
   gates[capital] = gates[capital] or {}
   for _, gate in ipairs(gates[capital]) do
@@ -227,6 +259,9 @@ local function Note(key)
   if not here then return end
   local targets = Store().targets
   local was = targets[key]
+  -- (in an outdoors-flagged part of a cave: neither in by a known door nor outside, learn nothing;
+  -- an "outside" learned there sent you out of the cave from then on)
+  if pocket then return end
   if here.indoors then
     -- Inside without having walked in (you logged in or used the hearthstone here): the way
     -- in is not known, and what was learned before stays.
@@ -253,12 +288,39 @@ local function Look()
   if not (last and Yards(last, here) < WALK_STEP) then
     -- Got here without walking (login, flight, hearthstone, portal): no door behind you.
     lastDoor = nil
+    pocket = false
     climb = nil
   else
     WatchClimb(last, here)
     if last.mapID ~= here.mapID then LearnGate(last, here) end
+    local door = lastDoor and Store().doors[lastDoor]
     if not last.indoors and here.indoors then
-      lastDoor = last.mapID == here.mapID and LearnDoor(last, here) or nil
+      if pocket and door then
+        -- Back into the indoors part of the same place: you never left it, and this spot (deep in
+        -- the cave) is no door. Learning it made a "door" inside, and the targets behind it sent
+        -- you in from outside and out from inside.
+        pocket = false
+      else
+        pocket = false
+        lastDoor = last.mapID == here.mapID and LearnDoor(last, here) or nil
+      end
+    elseif last.indoors and not here.indoors then
+      -- Out far from the door you came in by: an outdoors-flagged part of the same place. Out by it
+      -- (or a door close to it): out for real, and that door is behind you no more.
+      if door and door.mapID == here.mapID
+        and Yards(here, { mapID = door.mapID, x = door.ox, y = door.oy }) > EXIT_NEAR
+        and Yards(here, { mapID = door.mapID, x = door.ix, y = door.iy }) > EXIT_NEAR then
+        pocket = true
+      else
+        pocket = false
+        lastDoor = nil
+      end
+    end
+    -- (a pocket is in the place: far from its door, you went out by another way)
+    if pocket and not (door and door.mapID == here.mapID
+      and Yards(here, { mapID = door.mapID, x = door.ox, y = door.oy }) <= DOOR_REACH) then
+      pocket = false
+      lastDoor = nil
     end
   end
   local changed = last and last.indoors ~= here.indoors
@@ -405,11 +467,12 @@ function ns.PassageFor(state)
   if not here then return nil end
   local mapID = ns.StepMap(guide, step)
   local target = { mapID = mapID, x = step.x, y = step.y }
-  local floor = ns.FloorFor and ns.FloorFor(guide, step, here.indoors)
+  local inside = Inside(here)
+  local floor = ns.FloorFor and ns.FloorFor(guide, step, inside)
   local level = ns.FLOOR_LEVEL or 2
   local updown = floor and (floor.dir == "up" or floor.dir == "down")
   local door = ns.DoorFor(guide, step)
-  if door and not here.indoors and door.mapID == here.mapID then
+  if door and not inside and door.mapID == here.mapID then
     -- (a door always leads in: the stairs, if any, come after it)
     if floor and floor.dir == "same"
       and DoorOnTargetFloor(door.z, door.mapID, door.outside.x, door.outside.y, floor, level) == false then
@@ -417,12 +480,27 @@ function ns.PassageFor(state)
     end
     return { kind = "enter", mapID = door.mapID, x = door.outside.x, y = door.outside.y }
   end
-  if here.indoors and not door and lastDoor then
+  -- (a door known for the target, the one the guide sends you in by: inside, never "go out" for it,
+  -- or the window says "it's inside" from outside and "it's outside" from inside)
+  if inside and not door and lastDoor then
     local out = Store().doors[lastDoor]
-    if out and out.mapID == here.mapID then
+    if out and out.mapID == here.mapID
+      and Yards(here, { mapID = out.mapID, x = out.ox, y = out.oy }) <= LEAVE_REACH then
       -- When the target is known to be outside (even just past the wall), or is well away
       -- from the door you came in by (not in the same cave).
-      if Known(guide, step) == OUTSIDE or Yards(target, { mapID = out.mapID, x = out.ox, y = out.oy }) > FAR_FROM_DOOR then
+      -- (the door is the way in the route gives for this step, a cave's mouth: you are in the right
+      -- place, however deep the target. 10/12/2026, the user in the cave of Tome of the Cabal, 138
+      -- yards from its mouth: "Fica lá fora" with the chest inside)
+      local rightDoor = false
+      for _, p in ipairs(step.via or {}) do
+        if Yards({ mapID = mapID, x = p[1], y = p[2] }, { mapID = out.mapID, x = out.ox, y = out.oy }) <= VIA_DOOR then
+          rightDoor = true
+        end
+      end
+      -- (right by the target, you are in its place, whatever door you came in by. 10/12/2026, the
+      -- user beside Lord Banehollow in the Shadow Hold, Jaedenar: "Fica lá fora" to hand in)
+      if Yards(here, target) <= AT_TARGET then rightDoor = true end
+      if not rightDoor and (Known(guide, step) == OUTSIDE or Yards(target, { mapID = out.mapID, x = out.ox, y = out.oy }) > FAR_FROM_DOOR) then
         local onFloor = DoorOnTargetFloor(out.z, out.mapID, out.ox, out.oy, floor, level)
         if floor and floor.dir == "same" and onFloor == false then return { kind = "here", inside = false } end
         -- On another floor than the target: the door you came in by is the way only when it is

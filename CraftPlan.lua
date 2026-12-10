@@ -233,16 +233,6 @@ function ns.CraftSourceText(src)
   return L[SOURCE_TEXT[src] or "SRC_AH"]
 end
 
--- "12 Peacebloom (you have 4)": a material and what is left of it.
-function ns.CraftMaterialText(m)
-  local name = ns.CraftItemName(m.item)
-  if (m.have or 0) > 0 then
-    if m.have >= m.need then return L.PLAN_MATERIAL_DONE:format(m.need, name) end
-    return L.PLAN_MATERIAL_HAVE:format(m.need, name, m.have)
-  end
-  return L.PLAN_MATERIAL:format(m.need, name)
-end
-
 -- Whether you know a stretch's recipe: what the profession window showed the last time it was
 -- open (Crafting.lua keeps it: the spells and the names), nil when it never was.
 local function Known(skill, stage)
@@ -423,7 +413,18 @@ function ns.ShoppingList()
   local list, note = {}, nil
   local skill = ns.CraftGuide()
   if not skill then return list end
-  for _, p in ipairs(ns.MyProfessions and ns.MyProfessions() or {}) do
+  -- (one trip to a trainer far from an auction house: the whole list up to after it, even at your
+  -- rank's cap; ProfGuide.lua)
+  local batch, batchUpTo
+  if ns.ProfessionBatchShopping then batch, batchUpTo = ns.ProfessionBatchShopping(skill) end
+  for _, m in ipairs(batch or {}) do
+    local short = m.need - (m.have or 0)
+    if short > 0 and m.src ~= "vendor" then
+      list[#list + 1] = { item = m.item, short = short, need = m.need, have = m.have or 0, price = m.price,
+        profession = ns.ProfessionName and ns.ProfessionName(skill), upTo = batchUpTo, src = m.src }
+    end
+  end
+  for _, p in ipairs(not batch and ns.MyProfessions and ns.MyProfessions() or {}) do
     if p.skill == skill and ns.HasCraftPlan(skill) and p.rank < p.max then
       local plan = ns.CraftPlan(skill, p.rank, p.max)
       if plan and not plan.done and not plan.gap then

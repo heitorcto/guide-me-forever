@@ -61,6 +61,7 @@ local DEFAULTS = {
   questLogNotes = true, -- in the game's quest log, a line under each quest: what the guide still uses and what can go (QuestLogNotes.lua)
   autoFly = false, -- take the guide's flight as soon as the flight master's map opens (FlightMap.lua)
   leftoverItems = true, -- quest items left over from quests you have done, said in the stop (Vendor.lua)
+  deleteJunkForLoot = false, -- full bags while looting a quest item or better gear: the cheapest grey item goes (Bags.lua; it deletes, so always off unless you turn it on)
   openContainers = true, -- clams, satchels and pouches opened on your next click or key press (Bags.lua)
   sortAmmo = true, -- partial stacks of the same ammo joined in a quiver or ammo pouch (Bags.lua)
   routeDungeons = true, -- the route sends you to dungeons where questing alone runs thin
