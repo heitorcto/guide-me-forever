@@ -111,7 +111,7 @@ end
 -- kind, index }, or nil.
 local VIA_NEAR_TARGET = 15 -- yards
 local VIA_MIN_REACH, VIA_MAX_REACH = 6, 25 -- yards: the route's own "< N", within these
-local viaProbe = {}
+local viaProbe, viaGoal = {}, {}
 function ns.ViaPoint(state)
   state = state or ns.current
   local guide, step = state and state.guide, state and state.step
@@ -137,7 +137,19 @@ function ns.ViaPoint(state)
       viaProbe.mapID, viaProbe.x, viaProbe.y = mapID, p[1] / 100, p[2] / 100
       local dNorth, dWest, inYards = ns.GetTargetOffset(viaProbe)
       local reach = math.min(VIA_MAX_REACH, math.max(VIA_MIN_REACH, p[5] or 10))
-      if dNorth and inYards and dNorth * dNorth + dWest * dWest <= reach * reach then
+      -- (a swim to a dock: already closer to the target than the dock is, you are past it;
+      -- 11/12/2026, on Alcaz Island the arrow sent you back to the dock)
+      local beyond = false
+      if p[3] == "swimto" and dNorth and inYards and step.x then
+        local pn, pw = Api.MapToWorld(mapID, p[1] / 100, p[2] / 100)
+        local tn, tw = Api.MapToWorld(mapID, step.x / 100, step.y / 100)
+        viaGoal.mapID, viaGoal.x, viaGoal.y = mapID, step.x / 100, step.y / 100
+        local yNorth, yWest = ns.GetTargetOffset(viaGoal)
+        if pn and tn and yNorth then
+          beyond = yNorth * yNorth + yWest * yWest < (pn - tn) ^ 2 + (pw - tw) ^ 2
+        end
+      end
+      if beyond or (dNorth and inYards and dNorth * dNorth + dWest * dWest <= reach * reach) then
         saved.n = k + 1 -- passed
       else
         return { mapID = mapID, x = p[1] / 100, y = p[2] / 100, kind = p[3], index = k }

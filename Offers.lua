@@ -54,7 +54,9 @@ local function Judge(offered)
           NotOffered()[questID] = nil
           changed = true
         end
-      elseif state.status[i] == ns.PENDING and not NotOffered()[questID] then
+      elseif state.status[i] == ns.PENDING and not NotOffered()[questID]
+        and not (guide.quests and guide.quests[questID] and guide.quests[questID].talkFirst) then
+        -- (not one offered only after a conversation, talkFirst: its first page doesn't list it)
         -- What may open it: the quests in your log that you got from this NPC or bring to it.
         local after, seen = {}, {}
         for _, other in ipairs(guide.steps) do

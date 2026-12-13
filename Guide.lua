@@ -86,6 +86,24 @@ function ns.RegisterGuide(guide)
   ns.guides[#ns.guides + 1] = guide
 end
 
+-- Quests the game calls complete from the start though there is a deed to do (`untilTurnin` in a
+-- guide's data: Dreadsteed of Xoroth, whose ritual has no objective line in the log): not "ready"
+-- until handed in (Api.IsQuestReady).
+do
+  local deeds, seen = {}, 0
+  function ns.QuestNeedsDeed(questID)
+    if seen ~= #ns.guides then
+      for i = seen + 1, #ns.guides do
+        for id, quest in pairs(ns.guides[i].quests or {}) do
+          if quest.untilTurnin then deeds[id] = true end
+        end
+      end
+      seen = #ns.guides
+    end
+    return deeds[questID] == true
+  end
+end
+
 -- The map a step happens on: its own, else the guide's.
 function ns.StepMap(guide, step)
   return step.map or guide.mapID
@@ -111,6 +129,8 @@ function ns.GuideTitle(guide)
   if guide.kind == "class" and guide.mount then
     return L.CLASS_MOUNT_GUIDE:format(L["CLASS_MOUNT_NAME_" .. tostring(guide.class)] or ns.QuestTitle(guide, guide.mount) or "?")
   end
+  -- (the level 60 armor chain's own guide: "Tier 0.5 de Bruxo")
+  if guide.kind == "class" and guide.armor then return L.CLASS_ARMOR_GUIDE:format(Api.GetClassName(guide.class)) end
   if guide.kind == "class" then return L.CLASS_GUIDE:format(Api.GetClassName(guide.class)) end
   -- (a missed chain's own guide: "Corrente de A bruxa má", ns.ChainGuide below)
   if guide.kind == "chain" then return L.CHAIN_GUIDE_TITLE:format(ns.QuestTitle(guide, guide.forQuest) or "?") end
@@ -218,6 +238,8 @@ local function Ways()
   local zone, order = {}, {}
   for _, guide in ipairs(ns.guides) do
     cache.byID[guide.id] = guide
+    -- (a dungeon split into the journal's wings: its old id goes to the first wing, 11/12/2026)
+    if guide.alias and not cache.byID[guide.alias] then cache.byID[guide.alias] = guide end
     if guide.kind == "zone" then
       zone[guide.id] = guide
       order[#order + 1] = guide
@@ -1214,11 +1236,29 @@ function ns.StatusText(guide, step, status, reason)
     if quest and (quest.needCount or 1) > 1 then name = quest.needCount .. " " .. name end
     return L.REASON_NEED_ITEM:format(name), "muted"
   end
+  -- A turn-in waiting for its objectives says which, from the quest log ("Missing: Large Brilliant
+  -- Shard: 0/6"; 12/12/2026, the user at Gorzeeki with the Wheel of the Black March: "termine os
+  -- objetivos antes... que objetivos?").
+  if reason == "waiting" and step.quest and Api.IsOnQuest(step.quest) then
+    local missing = {}
+    for _, objective in ipairs(Api.GetQuestObjectives(step.quest) or {}) do
+      if not objective.finished and objective.text and objective.text ~= "" then missing[#missing + 1] = objective.text end
+    end
+    if #missing > 0 then return L.REASON_WAITING_FOR:format(table.concat(missing, "; ")), "muted" end
+  end
   -- A dungeon guide's quest that comes without its chain says what opens it (`warn`, from
   -- Agamaggan's Blood, after a chain with a step in Maraudon).
   if reason == "blocked" or reason == "opensLater" then
     local quest = step.quest and guide.quests[step.quest]
     local note = quest and quest.warn and L["QUEST_WARN_" .. quest.warn]
+    -- (a chain through another dungeon first: its name, "Zul'Farrak and Sunken Temple")
+    if note and quest.warnDungeons then
+      local names = {}
+      for _, id in ipairs(quest.warnDungeons) do names[#names + 1] = ns.DungeonName(guide, id) end
+      local list = names[1] or "?"
+      if #names > 1 then list = L.LIST_AND:format(table.concat(names, ", ", 1, #names - 1), names[#names]) end
+      note = note:format(list)
+    end
     if note then return note, "warning" end
   end
   local texts = {
@@ -2213,7 +2253,7 @@ function ns.StepTips(step)
     if not (tip.classes and classBit) or HasFlag(tip.classes, classBit) then
       list = list or {}
       -- (`how`: what the step itself asks, "Use X on Y", shown as part of the step, not as a tip)
-      list[#list + 1] = { text = ns.Localized(tip[1]) or tip[1], how = tip.how }
+      list[#list + 1] = { text = ns.Localized(tip[1]) or tip[1], how = tip.how, alert = tip.alert }
     end
   end
   return list
@@ -2877,6 +2917,8 @@ local function Together(guide, first, step)
   -- (a reputation step is a stop of its own: Reputation.lua)
   if first.action == "rep" or step.action == "rep" then return false end
   if ns.StepMap(guide, first) ~= ns.StepMap(guide, step) or first.dungeon ~= step.dungeon then return false end
+  -- (Lower and Upper Blackrock Spire share the dungeon: a group of ten's step is a stop of its own)
+  if (first.ten or false) ~= (step.ten or false) then return false end
   -- (a dungeon's run: what you pick up inside goes with what you do there, in one stop)
   if first.dungeon and first.action == "accept" and (step.action == "accept" or step.action == "complete") then return true end
   if IsTalk(first) ~= IsTalk(step) then return false end
@@ -3848,6 +3890,12 @@ do
       local step = guide.steps[i]
       if step.action == "accept" and step.quest and state.status[i] == SKIPPED and state.reason[i] == "blocked" then
         local target = Target(step.quest, guide)
+        -- (not a chain this guide starts itself, at this stop or later: it takes you there; 12/12/2026,
+        -- the Scholomance guide at Eva Sarkhoff said "faltam Doutor Theolen Krastinov" on her own stop)
+        if target and target.guide.id == guide.id and target.index >= first then target = nil end
+        -- (nor the level 60 mount's chain: its own guide has it, and the row of ns.MountCare goes back to it)
+        local waiting = guide.quests and guide.quests[step.quest]
+        if waiting and waiting.warn == "MOUNT" then target = nil end
         if target then
           local chain = byRoot[target.quest]
           if not chain then
@@ -3938,6 +3986,9 @@ do
         text = L.CARE_CHAIN_TRIP:format(back and ns.GuideTitle(back) or "?"),
         tip = { L.CARE_CHAIN_TRIP_TIP }, click = ns.ChainBack }
     end
+    -- (none while you came from the mount's guide for one step: its row goes back, and another chain
+    -- would only pull you away; 12/12/2026, the user in the Scholomance guide from the warlock's mount)
+    if db.mountReturn then return nil end
     local here = state.trainer and state.trainer.chainQuest
     for _, chain in ipairs(Chains(state, guide)) do
       local target = chain.target
@@ -4374,9 +4425,11 @@ local function RefreshNow()
       kept.guide, kept.count = nil, 0
       -- (the mount's own guide first, while its quest isn't done and you are near its level)
       for _, other in ipairs(ns.GetGuideList("class")) do
-        if other.mount and other ~= guide and not IsCompleted(other.mount) and level >= (other.minLevel or 0) - SUGGEST_LEVELS_ABOVE then
-          local _, done, status = ns.GetGuideState(Prepare(other))
-          kept.guide, kept.count = other, #status - done
+        local last = other.mount or other.armor
+        if last and other.id ~= guide.id and not IsCompleted(last) and level >= (other.minLevel or 0) - SUGGEST_LEVELS_ABOVE then
+          -- (counted in stops, as its window counts them)
+          local done, total = ns.GetGuideProgress(other)
+          kept.guide, kept.count = other, total - done
           break
         end
       end

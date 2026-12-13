@@ -135,7 +135,7 @@ end
 local function DungeonGuide(area)
   if not area then return nil end
   for _, guide in ipairs(ns.GetGuideList and ns.GetGuideList("dungeon") or EMPTY) do
-    if guide.dungeon == area then return guide end
+    if guide.dungeon == area or guide.parent == area then return guide end
   end
   return nil
 end

@@ -18,19 +18,14 @@ local C = ns.COLORS
 -- and `fixes`: the keys of one line each.
 local NEWS = {
   {
-    since = "2.3.0",
+    since = "2.4.0",
     items = {
-      { title = "NEWS_TAB_TITLE", text = "NEWS_TAB_TEXT", picture = "tab" },
-      { title = "NEWS_MOUNT_TITLE", text = "NEWS_MOUNT_TEXT", picture = "mount", open = { "guides", "class" } },
-      { title = "NEWS_CHAIN_TITLE", text = "NEWS_CHAIN_TEXT", picture = "chain" },
-      { title = "NEWS_TASK_TITLE", text = "NEWS_TASK_TEXT", picture = "task" },
-      { title = "NEWS_DELETE_JUNK_TITLE", text = "NEWS_DELETE_JUNK_TEXT", picture = "junk",
-        tab = "vendor", setting = "deleteJunkForLoot" },
+      { title = "NEWS_ARMOR_TITLE", text = "NEWS_ARMOR_TEXT", picture = "armor", open = { "guides", "class" } },
+      { title = "NEWS_WINGS_TITLE", text = "NEWS_WINGS_TEXT", picture = "wings", open = { "guides", "dungeon" } },
     },
-    better = { "NEWS_BETTER_CLASS", "NEWS_BETTER_TIPS", "NEWS_BETTER_BUTTONS", "NEWS_BETTER_PATHS",
-      "NEWS_BETTER_RESIZE", "NEWS_BETTER_USE", "NEWS_BETTER_HOSTILE" },
-    fixes = { "NEWS_FIX_DREADSTEED", "NEWS_FIX_CHAIN", "NEWS_FIX_FINISHED", "NEWS_FIX_GEAR",
-      "NEWS_FIX_NAMI", "NEWS_FIX_DRUID_FLIGHT", "NEWS_FIX_POTION", "NEWS_FIX_CAVE", "NEWS_FIX_CENTAURS" },
+    better = { "NEWS_BETTER_ALERTS", "NEWS_BETTER_TALK_FIRST", "NEWS_BETTER_MISSING", "NEWS_BETTER_DUNGEON_QUESTS",
+      "NEWS_BETTER_PALADIN", "NEWS_BETTER_ONYXIA" },
+    fixes = { "NEWS_FIX_RITUAL", "NEWS_FIX_WHEEL", "NEWS_FIX_SPOTS", "NEWS_FIX_SWIM", "NEWS_FIX_MILK" },
   },
 }
 
@@ -281,6 +276,39 @@ function PICTURES.junk(pic)
   local switch = MockSwitch(pic, L.NEWS_DELETE_JUNK_TITLE)
   switch:SetPoint("BOTTOM", 0, 20)
   Glow(pic, switch, 4)
+end
+
+-- The tier 0.5 guide: its title, and an orange "Watch out" under a step.
+function PICTURES.armor(pic)
+  local title = MockTitle(pic, L.CLASS_ARMOR_GUIDE:format(L.NEWS_PIC_CLASS))
+  title:SetPoint("TOP", 0, -14)
+  local row = MockCare(pic, "bang", L.ALERT_LABEL .. ":", L.NEWS_PIC_ALERT)
+  row:SetPoint("TOP", title, "BOTTOM", 0, -18)
+  Glow(pic, row, 5)
+end
+
+-- Wings of Blackrock Spire and Dire Maul, one guide each, as in the guide list.
+function PICTURES.wings(pic)
+  local list = CreateFrame("Frame", nil, pic)
+  list:SetSize(PIC_W - 28, 112)
+  list:SetPoint("CENTER")
+  local chosen
+  for i, area in ipairs({ 1583, 915832, 10027, 10025 }) do
+    local guide = ns.GuideByID and (ns.GuideByID("alliance-dungeon-" .. area) or ns.GuideByID("horde-dungeon-" .. area))
+    local row = CreateFrame("Frame", nil, list)
+    row:SetSize(PIC_W - 28, 26)
+    row:SetPoint("TOPLEFT", 0, -(i - 1) * 28)
+    ns.RoundedRect(row, 3, i == 2 and C.card or C.header, "BACKGROUND", 0, -8)
+    Icon(row, "dungeon", 12, i == 2 and C.accent or C.dim):SetPoint("LEFT", 8, 0)
+    local text = ns.Text(row, 11, i == 2 and C.text or C.dim)
+    text:SetPoint("LEFT", 26, 0)
+    text:SetPoint("RIGHT", -6, 0)
+    text:SetJustifyH("LEFT")
+    text:SetWordWrap(false)
+    text:SetText(guide and ns.GuideTitle and ns.GuideTitle(guide) or tostring(area))
+    if i == 2 then chosen = row end
+  end
+  Glow(pic, chosen, 3)
 end
 
 -- The page ---------------------------------------------------------------------------------

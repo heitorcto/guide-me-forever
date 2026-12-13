@@ -2166,6 +2166,16 @@ local function EscortText(guide, step)
     .. (step.action == "accept" and L.ESCORT_ACCEPT or L.ESCORT_DO) .. "|r"
 end
 
+-- A quest the NPC offers only after a conversation (the guides' `talkFirst`;
+-- 12/12/2026, the user at Eva Sarkhoff with no "!" over her): at the pick-up, to pick her line
+-- and go on to the end of the talk. Always shown, like an escort.
+local function TalkFirstText(guide, step)
+  if not (step.quest and step.action == "accept") then return nil end
+  local quest = guide.quests and guide.quests[step.quest]
+  if not (quest and quest.talkFirst) then return nil end
+  return Hex(C.warning) .. L.TALK_FIRST_LABEL .. "|r" .. DIM_CODE .. ": " .. L.TALK_FIRST_ACCEPT .. "|r"
+end
+
 -- Tips about the step's quest (ns.StepTips: the guides' `tips`, in our words; 22/11/2026): one
 -- line each under the step, "Dica" in the accent colour and the tip in the secondary text.
 -- A tip's sentences, one per line (10/12/2026, the user: a long tip in one block was "péssimo pra
@@ -2188,10 +2198,14 @@ local function TipText(step)
   local tips = ns.StepTips(step)
   if not tips then return nil end
   -- (all the step's tips under one "Tip": one sentence stays on the label's line)
-  local parts, how = {}, {}
+  local parts, how, alerts = {}, {}, {}
   for _, tip in ipairs(tips) do
     if tip.how then
       how[#how + 1] = tip.text
+    elseif tip.alert then
+      -- (what must not be missed, or the step fails: the tier 0.5's Baron in 45 minutes, the item
+      -- that makes a ghost appear; in the warning colour, before the tips)
+      alerts[#alerts + 1] = Hex(C.warning) .. L.ALERT_LABEL .. "|r" .. DIM_CODE .. ": " .. tip.text .. "|r"
     else
       for _, part in ipairs(TipSentences(tip.text)) do parts[#parts + 1] = part end
     end
@@ -2199,6 +2213,7 @@ local function TipText(step)
   -- (what the step asks: plain lines, before any tip)
   local lines = {}
   for _, text in ipairs(how) do lines[#lines + 1] = text end
+  for _, text in ipairs(alerts) do lines[#lines + 1] = text end
   if #parts == 1 then
     lines[#lines + 1] = Hex(C.accent) .. L.TIP_LABEL .. "|r" .. DIM_CODE .. ": " .. parts[1] .. "|r"
   elseif #parts > 1 then
@@ -2290,6 +2305,8 @@ local function StepLine(guide, state, index, withObjectives)
     -- An escort, then how hard it is, when it is not easy.
     local escort = EscortText(guide, step)
     if escort then text = text .. "\n" .. escort end
+    local talkFirst = TalkFirstText(guide, step)
+    if talkFirst then text = text .. "\n" .. talkFirst end
     local hard = DifficultyText(guide, state, step)
     if hard then text = text .. "\n" .. hard end
     local tips = TipText(step)
@@ -2522,6 +2539,8 @@ local function ShowStop(guide, state)
     -- An escort, then how hard it is, when it is not easy (the quest is the title: lines of their own).
     local escort = state.stepStatus == ns.PENDING and EscortText(guide, first)
     if escort then AddLine(nil, nil, escort, C.dim) end
+    local talkFirst = state.stepStatus == ns.PENDING and TalkFirstText(guide, first)
+    if talkFirst then AddLine(nil, nil, talkFirst, C.dim) end
     local hard = state.stepStatus == ns.PENDING and DifficultyText(guide, state, first)
     if hard then AddLine(nil, nil, hard, C.dim) end
     local tips = state.stepStatus == ns.PENDING and TipText(first)
@@ -2589,8 +2608,13 @@ local function ShowStop(guide, state)
     AddLine(nil, nil, L.STOP_TOUR_HERE:format((ns.StopNumber(state, state.stopOf[state.tourBack]))), C.dim)
   end
 
-  -- Inside a dungeon: it is made for a group of five.
-  if ns.IsDungeonRun(guide, stop) then
+  -- Inside a dungeon: it is made for a group of five (a step of a group of ten, as Upper
+  -- Blackrock Spire, says so in its own warning).
+  local ten = false
+  for i = stop.first, stop.last do
+    if guide.steps[i] and guide.steps[i].ten then ten = true end
+  end
+  if ns.IsDungeonRun(guide, stop) and not ten then
     AddLine(nil, nil, L.UI_GROUP_DUNGEON, C.dim)
   end
   -- A flight master right here whose flight path you don't have yet.
@@ -2718,9 +2742,9 @@ local function Render(state)
         nextButton:SetChoice(nextGuide.kind == "dungeon" and "dungeon" or "levelup",
           L.UI_GO_TO_NEXT_NAMED:format(ns.GuideLevels(nextGuide)), ns.GuideTitle(nextGuide))
       end
-      if dungeon and dungeon.mount then
+      if dungeon and (dungeon.mount or dungeon.armor) then
         -- (the class's level 60 mount, a guide of its own)
-        text = text .. "\n\n" .. L.CLASS_MOUNT_NEXT
+        text = text .. "\n\n" .. (dungeon.armor and L.CLASS_ARMOR_NEXT or L.CLASS_MOUNT_NEXT)
         dungeonButton:SetChoice("shield", L.UI_CLASS_MOUNT_CARD:format(state.classDungeonCount or 0), ns.GuideTitle(dungeon))
       elseif dungeon and guide.kind == "class" then
         -- (a finished class guide: your class's quests that go through a dungeon, like the

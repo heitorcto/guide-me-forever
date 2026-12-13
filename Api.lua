@@ -612,6 +612,9 @@ end
 -- objective count still shows 9/10.
 function Api.IsQuestReady(questID)
   if not questID then return false end
+  -- A quest marked in the guides (`untilTurnin`): the game calls it complete from the start (Dreadsteed of Xoroth: the ritual, then the hand-in to the spirit that
+  -- only shows up after it; 12/12/2026). It stays undone until it is handed in.
+  if ns.QuestNeedsDeed and ns.QuestNeedsDeed(questID) then return false end
   local isComplete = lookup("C_QuestLog.IsComplete")
   if isComplete and isComplete(questID) then return true end
   local readyForTurnIn = lookup("C_QuestLog.ReadyForTurnIn")
@@ -1533,6 +1536,40 @@ function Api.HasItemBuff(itemID)
     return false
   end
   return nil
+end
+
+-- Whether an aura (by its spell id) is on you: a debuff a quest needs (Mother's Milk). By the id,
+-- else by the spell's name; nil when the game can't tell.
+function Api.HasPlayerAura(spellID)
+  if not spellID then return nil end
+  local byID = lookup("C_UnitAuras.GetPlayerAuraBySpellID")
+  if byID then
+    local ok, aura = pcall(byID, spellID)
+    if ok and aura then return true end
+  end
+  local nameOf = lookup("C_Spell.GetSpellName") or lookup("GetSpellInfo")
+  local name = nameOf and nameOf(spellID)
+  if not readable(name) then name = nil end
+  local byName = lookup("C_UnitAuras.GetAuraDataBySpellName")
+  if byName and name then
+    for _, filter in ipairs({ "HARMFUL", "HELPFUL" }) do
+      local ok, aura = pcall(byName, "player", name, filter)
+      if ok and aura then return true end
+    end
+    return false
+  end
+  local unitAura = lookup("UnitAura")
+  if unitAura then
+    for _, filter in ipairs({ "HARMFUL", "HELPFUL" }) do
+      for i = 1, 40 do
+        local auraName, _, _, _, _, _, _, _, _, auraSpell = unitAura("player", i, filter)
+        if not auraName then break end
+        if (readable(auraSpell) and auraSpell == spellID) or (name and readable(auraName) and auraName == name) then return true end
+      end
+    end
+    return false
+  end
+  return byID and false or nil
 end
 
 -- How many of an item you have in your bags and your bank (the bank counts once the game has

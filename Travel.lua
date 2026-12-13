@@ -1900,6 +1900,7 @@ end
 -- item used up.
 local function TaskDone(step)
   local tasks = ns.charDB and ns.charDB.tasks or {}
+  if step.aura and Api.HasPlayerAura(step.aura) then return "aura" end
   if step.talk and tasks.talked and tasks.talked[step.talk] then return "talked" end
   if step.item and Api.GetItemCount(step.item) > 0 then return "hasItem" end
   if step.used then
