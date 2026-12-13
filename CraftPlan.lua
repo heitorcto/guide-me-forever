@@ -48,14 +48,22 @@ local function Chance(stage, s)
 end
 
 -- About how many crafts take you from skill `from` to `to` with a stretch's recipe, or nil when
--- it gives no points on the way.
-function ns.CraftsFor(stage, from, to)
-  local n = 0
+-- it gives no points on the way. With `sure`, enough for about 19 tries in 20: in the yellow and
+-- the green a point doesn't come with every craft, and the average left you short (12/12/2026, the
+-- user, Alchemy 230 to 265 with the list's 43 Arthas' Tears: 263, "ficou faltando 2", and back to
+-- the auction house). The crafts a point takes are geometric (mean 1/c, variance (1-c)/c^2); the
+-- sure count is the mean plus SURE_Z standard deviations of their sum.
+local SURE_Z = 1.65
+function ns.CraftsFor(stage, from, to, sure)
+  local n, var = 0, 0
+  local ups = stage.ups or 1
   for s = from, to - 1 do
     local c = Chance(stage, s)
     if c <= 0 then return nil end
-    n = n + 1 / (c * (stage.ups or 1))
+    n = n + 1 / (c * ups)
+    var = var + (1 - c) / (c * c * ups)
   end
+  if sure then n = n + SURE_Z * math.sqrt(var) end
   return math.ceil(n - 1e-9)
 end
 
@@ -157,7 +165,8 @@ function ns.CraftPlan(skill, rank, cap)
       result.capped = cap < stage.to
       if result.upTo > rank then
         result.crafts = ns.CraftsFor(stage, rank, result.upTo)
-        result.materials, result.make = Materials(stage, result.crafts or 0)
+        result.sure = ns.CraftsFor(stage, rank, result.upTo, true)
+        result.materials, result.make = Materials(stage, result.sure or 0)
       end
       return result
     end
@@ -180,34 +189,39 @@ function ns.CraftStageNeeds(skill, index, rank, cap)
   result.capped = cap < stage.to
   if result.upTo > result.from then
     result.crafts = ns.CraftsFor(stage, result.from, result.upTo)
-    result.materials, result.make = Materials(stage, result.crafts or 0)
+    result.sure = ns.CraftsFor(stage, result.from, result.upTo, true)
+    result.materials, result.make = Materials(stage, result.sure or 0)
   end
   return result
 end
 
 -- Everything the plan takes from your rank to `upTo` (your rank's cap), over its stretches:
--- { materials, make, crafts = { { stage, crafts, from, to } } }.
+-- { materials, make, crafts = { { stage, crafts, sure, from, to } }, spare (the materials are for
+-- more crafts than the average: CraftsFor's sure) }.
 function ns.CraftShopping(skill, rank, upTo)
   local plan = Plans()
   plan = plan and plan[skill]
   if not plan then return nil end
   rank = math.max(1, rank or 1)
   local materials, make, crafts = {}, {}, {}
+  local spare = false
   for _, stage in ipairs(plan) do
     local from, to = math.max(rank, stage.from), math.min(stage.to, upTo)
     if to > from then
       local n = ns.CraftsFor(stage, from, to)
       if n and n > 0 then
-        crafts[#crafts + 1] = { stage = stage, crafts = n, from = from, to = to }
+        local sure = ns.CraftsFor(stage, from, to, true) or n
+        if sure > n then spare = true end
+        crafts[#crafts + 1] = { stage = stage, crafts = n, sure = sure, from = from, to = to }
         local stageMake = {}
-        Materials(stage, n, materials, stageMake)
+        Materials(stage, sure, materials, stageMake)
         for _, e in ipairs(stageMake) do make[#make + 1] = e end
       end
     end
   end
   -- (Materials counted what you have each time: once, here)
   for _, m in ipairs(materials) do m.have = Api.GetItemCountAll(m.item) end
-  return { materials = materials, make = make, crafts = crafts }
+  return { materials = materials, make = make, crafts = crafts, spare = spare }
 end
 
 -- What you have to pay at the auction house for what is missing (copper), or nil.
@@ -297,6 +311,7 @@ function ns.CraftPlanRow(craft)
   end
   if p.crafts and p.crafts > 0 then
     lines[#lines + 1] = L.CRAFT_PLAN_COUNT:format(p.crafts, p.upTo)
+    if (p.sure or 0) > p.crafts then lines[#lines + 1] = L.PLAN_SPARE:format(p.sure) end
   else
     lines[#lines + 1] = L.PLAN_NOW_CAP:format(name)
   end

@@ -1075,23 +1075,54 @@ local function Line(i)
     line.text:SetWidth(width - TEXT_X - PAD)
     line.text:SetSpacing(2)
     -- A right click on a step's line opens its menu (StepMenu.lua); a left drag moves the window,
-    -- as anywhere on it.
+    -- as anywhere on it. A left click on one of the stop's lines to do picks it as the one to follow
+    -- (ns.PickLine: the arrow and the strip go to it; 12/12/2026, the user at The Ectoplasmic
+    -- Distiller: "queria ir atrás da essência eterna maior, não posso clicar no que eu quero seguir").
+    line.hover = body:CreateTexture(nil, "BORDER", nil, 2)
+    line.hover:SetColorTexture(unpack(C.hover))
+    line.hover:SetAllPoints(line.strip)
+    line.hover:Hide()
     line.hit = CreateFrame("Button", nil, body)
     line.hit:SetAllPoints(line.strip)
-    line.hit:RegisterForClicks("RightButtonUp")
+    line.hit:RegisterForClicks("LeftButtonUp", "RightButtonUp")
     line.hit:RegisterForDrag("LeftButton")
-    line.hit:SetScript("OnDragStart", function()
+    line.hit:SetScript("OnDragStart", function(self)
+      self.dragged = GetTime()
       local start = window:GetScript("OnDragStart")
       if start then start(window) end
     end)
-    line.hit:SetScript("OnDragStop", function()
+    line.hit:SetScript("OnDragStop", function(self)
+      self.dragged = GetTime()
       local stop = window:GetScript("OnDragStop")
       if stop then stop(window) end
     end)
-    line.hit:SetScript("OnClick", function(self)
+    line.hit:SetScript("OnEnter", function(self)
+      local pick = line.pick
+      if not pick then return end
+      line.hover:SetShown(not line.current)
+      GameTooltip:SetOwner(self, "ANCHOR_LEFT")
+      GameTooltip:AddLine(line.picked and L.UI_LINE_PICKED_TIP or L.UI_LINE_PICK_TIP, C.text[1], C.text[2], C.text[3], true)
+      GameTooltip:AddLine(L.UI_STEP_MENU_TIP, C.dim[1], C.dim[2], C.dim[3], true)
+      GameTooltip:Show()
+    end)
+    line.hit:SetScript("OnLeave", function()
+      line.hover:Hide()
+      GameTooltip:Hide()
+    end)
+    line.hit:SetScript("OnClick", function(self, button)
       local state = ns.current
-      if ns.OpenStepMenu and state and state.guide and type(self.index) == "number" then
-        ns.OpenStepMenu(state.guide, self.index)
+      if not (state and state.guide) then return end
+      if button == "RightButton" then
+        local index = type(self.index) == "number" and self.index or (line.pick and line.pick.index)
+        if ns.OpenStepMenu and index then ns.OpenStepMenu(state.guide, index) end
+        return
+      end
+      -- (not the end of a drag of the window)
+      if self.dragged and GetTime() - self.dragged < 0.3 then return end
+      if line.pick and ns.PickLine then
+        line.hover:Hide()
+        GameTooltip:Hide()
+        ns.PickLine(line.pick.index, line.pick.obj)
       end
     end)
     lines[i] = line
@@ -1157,6 +1188,7 @@ local function AddLine(mark, markColor, text, textColor, current, key)
   line.done = mark == "check"
   line.current = current
   line.hasMark = mark ~= nil
+  line.pick, line.picked = nil, nil -- (a line to do you can click to follow: set by the caller)
   if mark then
     line.mark:SetTexture(MEDIA .. mark)
     line.mark:SetVertexColor(unpack(markColor))
@@ -1562,7 +1594,8 @@ local function Layout()
     line.flash:SetShown(shown)
     line.rule:SetShown(shown and i < linesUsed)
     line.hit.index = shown and line.key or nil
-    line.hit:SetShown(shown and type(line.key) == "number")
+    line.hit:SetShown(shown and (type(line.key) == "number" or line.pick ~= nil))
+    if not shown or line.current then line.hover:Hide() end
     if shown then
       local height = math.max(MARK, line.text:GetStringHeight())
       local top = y - (i == 1 and 0 or 1) -- (under the hairline of the row above)
@@ -2312,10 +2345,12 @@ local function StepLine(guide, state, index, withObjectives)
     local tips = TipText(step)
     if tips then text = text .. "\n" .. tips end
     -- (the line to do now: the quest whose place the arrow points at, else the first left)
-    local focus = ns.FocusStep and ns.FocusStep(state)
+    -- (a line you picked, ns.PickLine: that one)
+    local focus = not state.picked and ns.FocusStep and ns.FocusStep(state)
     local markColor = repeatable and step.action ~= "complete" and C.repeatable or ACTION_COLOR[step.action]
-    AddLine(StepMark(guide, step), markColor, text, C.text,
+    local row = AddLine(StepMark(guide, step), markColor, text, C.text,
       index == (focus or state.index) and not state.detour and not viaShown, index)
+    row.pick, row.picked = { index = index }, state.picked and index == state.index or nil
   else
     local reason, key = ns.StatusText(guide, step, status, state.reason[index])
     local text = Sentence(step, title, guide)
@@ -2525,14 +2560,17 @@ local function ShowStop(guide, state)
         isDone and C.doneText or C.text, not isDone and not state.detour and not viaShown, stop.first)
     else
       local current = not isDone and not state.detour and not viaShown
+      -- (an objective you picked, ns.PickLine: that one is the line to do now)
+      local pickObj = state.picked and state.index == stop.first and state.pickObj or nil
       for n, objective in ipairs(objectives) do
         local key = stop.first .. ":" .. n
         if objective.done then
           AddLine("check", C.done, objective.text, C.doneText, false, key)
         else
-          AddLine(ObjectiveMark(guide, first.quest, objective.index), C.accent,
-            ObjectiveText(guide, first, objective, false), C.text, current, key)
-          current = false
+          local row = AddLine(ObjectiveMark(guide, first.quest, objective.index), C.accent,
+            ObjectiveText(guide, first, objective, false), C.text, current and (not pickObj or objective.index == pickObj), key)
+          row.pick, row.picked = { index = stop.first, obj = objective.index }, pickObj == objective.index or nil
+          if not pickObj or objective.index == pickObj then current = false end
         end
       end
     end
@@ -2727,6 +2765,14 @@ local function Render(state)
   elseif step then
     SetCounter(L.UI_COUNTER:format(ns.StopNumber(state, state.stopIndex or 0)), select(2, ns.StopNumber(state)))
     ShowStop(guide, state)
+    -- (a line to pick only when there is more than one to do: one alone is the guide's already)
+    local picks = 0
+    for i = 1, linesUsed do
+      if lines[i].pick then picks = picks + 1 end
+    end
+    if picks < 2 then
+      for i = 1, linesUsed do lines[i].pick, lines[i].picked = nil, nil end
+    end
   else
     SetCounter(guide and L.UI_COUNTER_DONE:format(select(2, ns.StopNumber(state))) or "", select(2, ns.StopNumber(state)))
     detail:SetTextColor(unpack(C.text))

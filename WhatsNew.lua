@@ -18,18 +18,21 @@ local C = ns.COLORS
 -- and `fixes`: the keys of one line each.
 local NEWS = {
   {
-    since = "2.4.0",
+    -- (with 2.4.0's: that one went to the players together with this)
+    since = "2.5.0",
     items = {
       { title = "NEWS_ARMOR_TITLE", text = "NEWS_ARMOR_TEXT", picture = "armor", open = { "guides", "class" } },
       { title = "NEWS_WINGS_TITLE", text = "NEWS_WINGS_TEXT", picture = "wings", open = { "guides", "dungeon" } },
+      { title = "NEWS_PICK_TITLE", text = "NEWS_PICK_TEXT", picture = "pick" },
     },
     better = { "NEWS_BETTER_ALERTS", "NEWS_BETTER_TALK_FIRST", "NEWS_BETTER_MISSING", "NEWS_BETTER_DUNGEON_QUESTS",
-      "NEWS_BETTER_PALADIN", "NEWS_BETTER_ONYXIA" },
-    fixes = { "NEWS_FIX_RITUAL", "NEWS_FIX_WHEEL", "NEWS_FIX_SPOTS", "NEWS_FIX_SWIM", "NEWS_FIX_MILK" },
+      "NEWS_BETTER_PALADIN", "NEWS_BETTER_ONYXIA", "NEWS_BETTER_AUCTION", "NEWS_BETTER_SPARE" },
+    fixes = { "NEWS_FIX_RITUAL", "NEWS_FIX_WHEEL", "NEWS_FIX_SPOTS", "NEWS_FIX_SWIM", "NEWS_FIX_MILK", "NEWS_FIX_T05_JUMP" },
   },
 }
 
 local PIC_W, PIC_H = 300, 132 -- the picture on the left of each card
+local PICK_ITEMS
 
 local function Hex(color)
   return ("|cff%02x%02x%02x"):format(math.floor(color[1] * 255 + 0.5), math.floor(color[2] * 255 + 0.5),
@@ -311,6 +314,47 @@ function PICTURES.wings(pic)
   Glow(pic, chosen, 3)
 end
 
+-- The Ectoplasmic Distiller's objectives, the Greater Eternal Essence picked: the silver strip
+-- and the edge on its line, the others dim.
+PICK_ITEMS = { 16000, 16203, 13423 }
+function PICTURES.pick(pic)
+  local function Name(id, english)
+    local info = Api.GetItemInfo(id)
+    return info and info.name or (ns.Localized and ns.Localized(english)) or english
+  end
+  local list = CreateFrame("Frame", nil, pic)
+  list:SetSize(PIC_W - 28, 88)
+  list:SetPoint("CENTER")
+  local lines = {
+    { "0/1 " .. Name(16000, "Delicate Arcanite Converter") },
+    { "0/4 " .. Name(16203, "Greater Eternal Essence"), true },
+    { "0/10 " .. Name(13423, "Stonescale Oil") },
+  }
+  local picked
+  for i, line in ipairs(lines) do
+    local row = CreateFrame("Frame", nil, list)
+    row:SetSize(PIC_W - 28, 26)
+    row:SetPoint("TOPLEFT", 0, -(i - 1) * 30)
+    if line[2] then
+      local r, g, b = unpack(C.accent)
+      ns.RoundedRect(row, 3, { r, g, b, 0.12 }, "BACKGROUND", 0, -8)
+      local edge = row:CreateTexture(nil, "ARTWORK")
+      edge:SetColorTexture(r, g, b, 1)
+      edge:SetSize(2, 18)
+      edge:SetPoint("LEFT", 2, 0)
+      picked = row
+    end
+    Icon(row, "objective", 12, line[2] and C.accent or C.dim):SetPoint("LEFT", 10, 0)
+    local text = ns.Text(row, 11, line[2] and C.text or C.dim)
+    text:SetPoint("LEFT", 28, 0)
+    text:SetPoint("RIGHT", -4, 0)
+    text:SetJustifyH("LEFT")
+    text:SetWordWrap(false)
+    text:SetText(line[1])
+  end
+  Glow(pic, picked, 3)
+end
+
 -- The page ---------------------------------------------------------------------------------
 
 -- A glow under what it lights, over the picture's background (a raise of the panel moves them).
@@ -491,5 +535,8 @@ events:SetScript("OnEvent", function(self, event, arg1)
     if not ns.db then return end
     if newInstall and not ns.db.newsRead then ns.db.newsRead = LatestBatch().since end
     UpdateMarks()
+    -- (the items of the line-picking picture: asked for now, in your language by the time the tab
+    -- opens)
+    for _, id in ipairs(PICK_ITEMS) do Api.GetItemInfo(id, true) end
   end
 end)

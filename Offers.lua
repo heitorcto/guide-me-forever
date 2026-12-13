@@ -30,12 +30,19 @@ local function TalksTo(step, kind, id)
   return (kind == "npc" and step.npc == id) or (kind == "object" and step.object == id)
 end
 
+-- Right after a turn-in the NPC's list may not show yet what it opens (12/12/2026, the user at
+-- Deliana: An Earnest Proposition handed in, her conversation open again at once without A
+-- Supernatural Device, and the guide put that quest aside for good): no judging for a while.
+local FRESH = 15 -- seconds
+local lastTurnIn -- GetTime() of the last turn-in
+
 -- offered: { [questID] = true } with everything the NPC offers now. Looks at the accept
 -- steps of the guide shown that happen at this NPC.
 local function Judge(offered)
   local state = ns.current
   local guide = state.guide
   if not (guide and ns.charDB and ns.db) then return end
+  if lastTurnIn and Api.GetTime() - lastTurnIn < FRESH then return end
   local kind, id = Api.GetDialogTarget()
   if not id then return end
 
@@ -119,7 +126,10 @@ local function NeedsInData(questID, pre)
   return false
 end
 
+local MAX_LEVEL = 60
+
 local function OnTurnedIn(questID)
+  lastTurnIn = Api.GetTime()
   if not (ns.charDB and ns.charDB.notOffered) then return end
   local level = Api.GetPlayerLevel()
   for waiting, entry in pairs(ns.charDB.notOffered) do
@@ -134,6 +144,9 @@ local function OnTurnedIn(questID)
     end
     -- The NPC said no before you brought what the data says it needs (Image of Archmage
     -- Modera before An Alarming Request): bring it back now, not at the next level.
+    -- (at the top level there is no level up to wait for: one with nothing else comes back with
+    -- any turn-in)
+    if (not entry.after or #entry.after == 0) and (level or 0) >= MAX_LEVEL then opens = true end
     if opens or NeedsInData(waiting, questID) then ns.charDB.notOffered[waiting] = nil end
   end
 end
@@ -162,6 +175,7 @@ frame:RegisterEvent("QUEST_GREETING")
 frame:RegisterEvent("QUEST_TURNED_IN")
 frame:RegisterEvent("QUEST_ACCEPTED")
 frame:RegisterEvent("PLAYER_LEVEL_UP")
+frame:RegisterEvent("PLAYER_ENTERING_WORLD")
 
 frame:SetScript("OnEvent", function(_, event, arg1, arg2)
   if event == "GOSSIP_SHOW" then
@@ -177,5 +191,8 @@ frame:SetScript("OnEvent", function(_, event, arg1, arg2)
     OnAccepted(arg2 or arg1)
   elseif event == "PLAYER_LEVEL_UP" then
     OnLevelUp()
+  elseif event == "PLAYER_ENTERING_WORLD" then
+    -- (at the top level, one put aside with nothing to wait for would never come back: back now)
+    if (Api.GetPlayerLevel() or 0) >= MAX_LEVEL then OnLevelUp() end
   end
 end)

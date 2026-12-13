@@ -1190,6 +1190,46 @@ local function TravelPassed(guide, status, reason)
   end
 end
 
+-- A task step leads to the quest steps right after it (the ghost before you hand in to him and take
+-- his quest, the torch before the statuette, the potion before Banehollow): it waits while none of
+-- them can be done yet, with their reason. (12/12/2026, the user at Deliana in Ironforge, at stop 4
+-- of the tier 0.5 guide: the guide jumped to stop 20, "use the Ghost Revealer here", Anthion's
+-- task, with every step between waiting; a task only knew its own quest, never what came before.)
+local function TasksWait(guide, status, reason)
+  local steps = guide.steps
+  for i, step in ipairs(steps) do
+    if step.action == "task" and status[i] == PENDING then
+      local j = i + 1
+      while steps[j] and (steps[j].action == "task" or (steps[j].action == "buy" and steps[j].keep)) do j = j + 1 end
+      -- (the steps after it at the same NPC or of its quest; else the next one and the first of its quest)
+      local run = {}
+      local k = j
+      while steps[k] and steps[k].quest and ((step.npc and steps[k].npc == step.npc) or steps[k].quest == step.quest) do
+        run[#run + 1] = k
+        k = k + 1
+      end
+      if #run == 0 then
+        if steps[j] and steps[j].quest then run[1] = j end
+        for m = j + 1, #steps do
+          if steps[m].quest == step.quest and steps[m].action ~= "task" then
+            run[#run + 1] = m
+            break
+          end
+        end
+      end
+      local waiting
+      for _, m in ipairs(run) do
+        if status[m] == PENDING then
+          waiting = nil
+          break
+        end
+        if status[m] == SKIPPED and not waiting then waiting = m end
+      end
+      if waiting then status[i], reason[i] = SKIPPED, reason[waiting] end
+    end
+  end
+end
+
 -- Returns the indexes of the steps still to do, the number of steps done,
 -- every step's status and reason, and the segment's fat (Fat, nil when it has none).
 function ns.GetGuideState(guide)
@@ -1206,6 +1246,7 @@ function ns.GetGuideState(guide)
     status[i], reason[i] = StepStatus(guide, step, ctx, i)
   end
   TravelPassed(guide, status, reason)
+  TasksWait(guide, status, reason)
   local fat = Fat(guide, ctx, status, reason)
   for i in ipairs(guide.steps) do
     if status[i] == PENDING then
@@ -1591,6 +1632,48 @@ local function RetakeFailed(guide, status)
       end
     end
   end
+end
+
+-- A line of the stop you clicked to follow (12/12/2026, the user at The Ectoplasmic Distiller, three
+-- objectives: "queria ir atrás da essência eterna maior, não posso clicar no que eu quero seguir"):
+-- charDB.pick = { guide, index, key, obj } (obj: one objective of a step). It is the line to do now,
+-- the arrow goes to its places, until it is done, the guide moves to another stop or you click it again.
+local function PickedLine(guide, state)
+  state.picked, state.pickObj = nil, nil
+  local pick = ns.charDB and ns.charDB.pick
+  if not pick then return end
+  local step = pick.guide == guide.id and guide.steps[pick.index]
+  local ok = step and StepKey(step) == pick.key and state.status[pick.index] == PENDING
+  if ok then
+    local _, stopOf = ns.GetStops(guide)
+    ok = stopOf[pick.index] == stopOf[state.index]
+  end
+  if ok and pick.obj then
+    local objectives = step.quest and Api.GetQuestObjectives(step.quest)
+    local objective = objectives and objectives[pick.obj]
+    ok = not (objective and objective.finished)
+  end
+  if not ok then
+    ns.charDB.pick = nil
+    return
+  end
+  state.index, state.picked, state.pickObj = pick.index, true, pick.obj
+end
+
+-- index: the step's line; obj: one of its objectives (or nil). The same line again: back to the
+-- guide's own choice.
+function ns.PickLine(index, obj)
+  local state = ns.current
+  local guide = state and state.guide
+  if not (guide and ns.charDB and guide.steps[index]) then return end
+  local pick = ns.charDB.pick
+  if pick and pick.guide == guide.id and pick.index == index and pick.obj == obj then
+    ns.charDB.pick = nil
+  else
+    ns.charDB.pick = { guide = guide.id, index = index, key = StepKey(guide.steps[index]), obj = obj }
+  end
+  if ns.ForgetNavTarget then ns.ForgetNavTarget() end
+  ns.Refresh()
 end
 
 local function ChooseIndex(guide, pending, status)
@@ -2331,7 +2414,7 @@ local function StopPlaces(guide, state)
           if not finished and (not only or only[n]) then
             for _, spot in ipairs(ns.PlaceSpots(place)) do
               places[#places + 1] = { mapID = home, x = spot[1] / 100, y = spot[2] / 100,
-                r = (spot[3] or 2) / 100, step = i }
+                r = (spot[3] or 2) / 100, step = i, obj = n }
             end
           end
         end
@@ -2423,6 +2506,7 @@ local function OrderInStop(guide, state)
     end
   end
   state.stopFree = free
+  if state.picked then return end -- (a line you picked: ns.PickLine)
   if count < 2 or not state.index or guide.steps[stop.first].action ~= "complete" or state.levelChoice then return end
   local mapID = Api.GetPlayerMapID()
   local px, py
@@ -2565,7 +2649,14 @@ function ns.ObjectiveSource(guide, questID, n, nameCode, restCode, quietSpot, mo
   elseif place.kind == "item" and place.market then
     -- Made by a profession, and next to nothing drops it (where[n].market, the skill line;
     -- 10/12/2026, the Gold Bar of the warlock's Bloodrobe: "Click Battered Chest or Solid Chest").
-    parts[#parts + 1] = L.FROM_MARKET:format(ns.ProfessionName and ns.ProfessionName(place.market) or "?")
+    -- (no profession, market = true: traded, or a dungeon's drop by chance; the tips say where it drops)
+    if place.market == true then
+      parts[#parts + 1] = L.FROM_AUCTION
+      local mobs = NameList(place.npcs, guide, "npcs", mobCode or nameCode, restCode)
+      if mobs then parts[#parts + 1] = L.FROM_DROPS:format(mobs) end
+    else
+      parts[#parts + 1] = L.FROM_MARKET:format(ns.ProfessionName and ns.ProfessionName(place.market) or "?")
+    end
   elseif place.kind == "item" then
     local mobs = NameList(place.npcs, guide, "npcs", mobCode or nameCode, restCode)
     if mobs then parts[#parts + 1] = (place.many and not placed and L.FROM_MANY or L.FROM_DROPS):format(mobs) end
@@ -2681,10 +2772,15 @@ end
 
 -- The item the step still needs that is bought at the auction house (where[n].market: every
 -- objective left is one), or nil.
-function ns.MarketToBuy(guide, step)
+function ns.MarketToBuy(guide, step, pickObj)
   if not (step and step.action == "complete" and step.quest) then return nil end
   local quest = guide.quests and guide.quests[step.quest]
   if not (quest and quest.where) then return nil end
+  -- (an objective you picked, ns.PickLine: that one alone)
+  if pickObj then
+    local place = quest.where[pickObj]
+    return place and place.market and pickObj or nil
+  end
   local objectives = Api.GetQuestObjectives(step.quest)
   local only
   if step.objectives then
@@ -2704,10 +2800,16 @@ end
 
 -- The auctioneer to go to, kept a while (ns.WhereChoose weighs the trips: not every update).
 local marketKept = { at = -100 }
+local MARKET_MOVED = 300 -- yards: somewhere else now (a flight, the stone), the auctioneer again
 local function NearestAuctioneer()
   local now = Api.GetTime()
-  if now - marketKept.at >= 20 then
+  local north, west, continent
+  if ns.PlayerWorldNow then north, west, continent = ns.PlayerWorldNow() end
+  local moved = north and (continent ~= marketKept.continent or not marketKept.north
+    or (north - marketKept.north) ^ 2 + (west - marketKept.west) ^ 2 > MARKET_MOVED * MARKET_MOVED)
+  if now - marketKept.at >= 20 or moved then
     marketKept.point, marketKept.at = ns.WhereChoose and ns.WhereChoose("auction"), now
+    marketKept.north, marketKept.west, marketKept.continent = north, west, continent
   end
   return marketKept.point
 end
@@ -4161,6 +4263,8 @@ local function RefreshNow()
       if here ~= state.index then state.handInFirst, state.index = state.index, here end
       state.timedLater = timedLater
     end
+    -- A line of this stop you picked (a click on it, ns.PickLine): the one to do now, with the arrow.
+    if state.index then PickedLine(guide, state) end
     state.step = state.index and guide.steps[state.index]
     state.stepStatus = state.index and state.status[state.index]
     state.stepReason = state.index and state.reason[state.index]
@@ -4196,7 +4300,7 @@ local function RefreshNow()
         hint = current.hint, tips = current.tips, map = ns.StepMap(guide, current) }
     end
     -- Bought at the auction house (ns.MarketToBuy): the step is at the nearest auctioneer.
-    if current and current.action == "complete" and state.stepStatus == PENDING and ns.MarketToBuy(guide, current) then
+    if current and current.action == "complete" and state.stepStatus == PENDING and ns.MarketToBuy(guide, current, state.pickObj) then
       local auctioneer = NearestAuctioneer()
       state.step = { action = "complete", quest = current.quest, objectives = current.objectives,
         hint = current.hint, tips = current.tips, market = true,

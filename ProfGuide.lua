@@ -624,7 +624,8 @@ local function Batch(guide)
     if upTo > (far.cap and (p.max or 0) or far.at) and ns.CraftShopping then
       local shopping = ns.CraftShopping(guide.skill, p.rank, upTo)
       if shopping and #shopping.materials > 0 then
-        batch = { trainer = trainer, index = farIndex, upTo = upTo, materials = shopping.materials, make = shopping.make }
+        batch = { trainer = trainer, index = farIndex, upTo = upTo, materials = shopping.materials, make = shopping.make,
+          spare = shopping.spare }
       end
     end
   end
@@ -879,6 +880,8 @@ local function BatchLines(guide, batch, Add)
     Add({ text = L.PGUIDE_BATCH_READY:format(profession, batch.upTo, who, zone), note = true, warn = true, mark = "check",
       key = "batch" })
   end
+  -- (the list is for more crafts than the average: CraftPlan.lua's CraftsFor)
+  if batch.spare and #auction + #vendor > 0 then Add({ text = L.PGUIDE_BATCH_SPARE, note = true, key = "bspare" }) end
   for _, e in ipairs(batch.make or {}) do
     if (e.crafts or 0) > 0 then
       Add({ text = L.PGUIDE_MAKE:format(e.crafts, ns.CraftItemName(e.item)), mark = "objective", key = "bmake:" .. e.item })
@@ -986,6 +989,10 @@ function ns.ProfessionStopView(guide, state)
       end
       if need.gap then Add({ text = L.PLAN_GAP:format(rank, need.stage.from), note = true, warn = true, mark = "bang", key = "gap" }) end
       local batch = Batch(guide)
+      -- (the materials are for more crafts than the average: CraftPlan.lua's CraftsFor)
+      if not batch and (need.sure or 0) > (need.crafts or 0) and (need.crafts or 0) > 0 then
+        Add({ text = L.PLAN_SPARE:format(need.sure), note = true, key = "spare" })
+      end
       if batch then BatchLines(guide, batch, Add) end
       for _, e in ipairs(not batch and need.make or {}) do
         if (e.crafts or 0) > 0 then

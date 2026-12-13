@@ -174,6 +174,12 @@ local function NoteVia(via)
   end
 end
 
+-- A place of the stop's line you picked (ns.PickLine), its objective's when one; any without a pick.
+local function Picked(state, place)
+  if not state.picked then return true end
+  return place.step == state.index and (not state.pickObj or not place.obj or place.obj == state.pickObj)
+end
+
 function ns.StepTarget(state)
   state = state or ns.current
   -- On the way to another zone, the arrow follows the route's current leg
@@ -257,7 +263,7 @@ function ns.StepTarget(state)
   if hasPlaces then
     local nearest, best, kept, keptBest, margin = nil, math.huge, nil, math.huge, 0
     for _, place in ipairs(state.places) do
-      if not (state.stopFree and place.step and not state.stopFree[place.step]) then
+      if not (state.stopFree and place.step and not state.stopFree[place.step]) and Picked(state, place) then
         local dNorth, dWest, inYards = ns.GetTargetOffset(place)
         if inYards then margin = FOCUS_MARGIN end
         if dNorth then
@@ -268,7 +274,7 @@ function ns.StepTarget(state)
       end
     end
     if kept and keptBest <= best + margin then nearest = kept end
-    nearest = nearest or (not target.x and state.places[1])
+    nearest = nearest or (not target.x and not state.picked and state.places[1])
     if nearest then
       target.mapID, target.x, target.y = nearest.mapID, nearest.x, nearest.y
       target.focusStep = nearest.step -- the quest of the stop the arrow is taking you to
