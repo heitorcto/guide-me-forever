@@ -4354,7 +4354,13 @@ local function RefreshNow()
     -- Flights, tram, boats, hearthstone, a capital's gate (Travel.lua); nil when walking is
     -- as good.
     local route = ns.PlanRoute and ns.PlanRoute(state)
-    if state.manual or (route and route.onTaxi) then
+    -- The step is one thing: the window always shows all of it, with the way there on top
+    -- (13/12/2026, the user: after a /reload the window said only "Voe para Cratera Un'Goro",
+    -- and the same stop with ‹ › and back showed its objectives, where the ghosts drop and the
+    -- distiller's warning). Only another continent with no way the planner knows keeps the
+    -- travel view (it says which continent).
+    local otherContinent = ns.ContinentOf(mapID) ~= ns.ContinentOf(ns.StepMap(guide, step))
+    if state.manual or route or (not otherContinent and not NearStep(guide, step, mapID)) then
       -- A stop you went to look at (‹ ›, the list): the window shows it as it is, with the
       -- way there (flights, tram, boat) on top, and the arrow follows that way. On a flight too:
       -- the stop it takes you to, with "Flying" on top (14/11/2026, the user: after a /reload in

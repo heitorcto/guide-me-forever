@@ -18,16 +18,12 @@ local C = ns.COLORS
 -- and `fixes`: the keys of one line each.
 local NEWS = {
   {
-    -- (with 2.4.0's: that one went to the players together with this)
-    since = "2.5.0",
-    items = {
-      { title = "NEWS_ARMOR_TITLE", text = "NEWS_ARMOR_TEXT", picture = "armor", open = { "guides", "class" } },
-      { title = "NEWS_WINGS_TITLE", text = "NEWS_WINGS_TEXT", picture = "wings", open = { "guides", "dungeon" } },
-      { title = "NEWS_PICK_TITLE", text = "NEWS_PICK_TEXT", picture = "pick" },
-    },
-    better = { "NEWS_BETTER_ALERTS", "NEWS_BETTER_TALK_FIRST", "NEWS_BETTER_MISSING", "NEWS_BETTER_DUNGEON_QUESTS",
-      "NEWS_BETTER_PALADIN", "NEWS_BETTER_ONYXIA", "NEWS_BETTER_AUCTION", "NEWS_BETTER_SPARE" },
-    fixes = { "NEWS_FIX_RITUAL", "NEWS_FIX_WHEEL", "NEWS_FIX_SPOTS", "NEWS_FIX_SWIM", "NEWS_FIX_MILK", "NEWS_FIX_T05_JUMP" },
+    since = "2.5.1",
+    items = {},
+    better = { "NEWS_BETTER_NAMES", "NEWS_BETTER_LEVELS", "NEWS_BETTER_AEONAS",
+      "NEWS_BETTER_CENTAURS", "NEWS_BETTER_WHOLE_STEP" },
+    fixes = { "NEWS_FIX_UNGORO", "NEWS_FIX_SPIRE", "NEWS_FIX_MARKET", "NEWS_FIX_ORDER",
+      "NEWS_FIX_MAP" },
   },
 }
 

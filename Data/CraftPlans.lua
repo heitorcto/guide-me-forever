@@ -34,16 +34,17 @@ ns.craftPlans = {
       { from = 197, to = 225, spell = 9935, item = 7922, n = 1, yellow = 210, gray = 230, ups = 1, learn = 190, how = "trainer", reagents = { 3859, 14, 7966, 1 } }, -- Steel Plate Helm, ~40
       { from = 225, to = 233, spell = 16641, item = 12404, n = 1, yellow = 230, gray = 235, ups = 1, learn = 225, how = "trainer", reagents = { 12365, 1 } }, -- Dense Sharpening Stone, ~9
       { from = 233, to = 250, spell = 10001, item = 7945, n = 1, yellow = 230, gray = 255, ups = 1, learn = 205, how = "trainer", reagents = { 3860, 16, 7971, 1, 1210, 4, 7966, 1, 4304, 2 } }, -- Big Black Mace, ~36
-      { from = 250, to = 255, spell = 19669, item = 15872, n = 2, yellow = 250, gray = 260, ups = 1, learn = 250, how = "trainer", reagents = { 12360, 1, 12644, 1 } }, -- Arcanite Skeleton Key, ~7
-      { from = 255, to = 300, spell = 16971, item = 12775, n = 1, yellow = 280, gray = 305, ups = 1, learn = 255, how = 12823, reagents = { 12359, 40, 12644, 6, 8170, 6 } }, -- Huge Thorium Battleaxe, ~64
+      { from = 250, to = 258, spell = 19669, item = 15872, n = 2, yellow = 250, gray = 260, ups = 1, learn = 250, how = "trainer", reagents = { 12360, 1, 12644, 1 } }, -- Arcanite Skeleton Key, ~15
+      { from = 258, to = 300, spell = 16971, item = 12775, n = 1, yellow = 280, gray = 305, ups = 1, learn = 255, how = 12823, reagents = { 12359, 40, 12644, 6, 8170, 6 } }, -- Huge Thorium Battleaxe, ~61
     },
     [165] = { -- Leatherworking
       { from = 1, to = 40, spell = 9058, item = 7276, n = 1, yellow = 40, gray = 70, ups = 1, learn = 1, how = "start", reagents = { 2318, 2, 2320, 1 } }, -- Handstitched Leather Cloak, ~39
       { from = 40, to = 75, spell = 3756, item = 4239, n = 1, yellow = 70, gray = 100, ups = 1, learn = 40, how = "trainer", reagents = { 2318, 3, 2320, 2 } }, -- Embossed Leather Gloves, ~36
       { from = 75, to = 105, spell = 9068, item = 7282, n = 1, yellow = 100, gray = 130, ups = 1, learn = 70, how = "trainer", reagents = { 2318, 10, 4231, 1, 2321, 1 }, make = { { spell = 3816, item = 4231, n = 1, reagents = { 783, 1, 4289, 1 } } } }, -- Light Leather Pants, ~31
       { from = 105, to = 150, spell = 3768, item = 4251, n = 1, yellow = 130, gray = 155, ups = 1, learn = 105, how = "trainer", reagents = { 4233, 1, 2319, 4, 2321, 1 }, make = { { spell = 3817, item = 4233, n = 1, reagents = { 4232, 1, 4289, 1 } } } }, -- Hillman's Shoulders, ~64
-      { from = 150, to = 180, spell = 9196, item = 7374, n = 1, yellow = 170, gray = 190, ups = 1, learn = 150, how = "trainer", reagents = { 4234, 10, 3824, 1, 2321, 2 } }, -- Dusky Leather Armor, ~34
-      { from = 180, to = 210, spell = 10507, item = 8176, n = 1, yellow = 200, gray = 220, ups = 1, learn = 180, how = "trainer", reagents = { 4304, 5, 4291, 2 } }, -- Nightscape Headband, ~34
+      { from = 150, to = 165, spell = 9196, item = 7374, n = 1, yellow = 170, gray = 190, ups = 1, learn = 150, how = "trainer", reagents = { 4234, 10, 3824, 1, 2321, 2 } }, -- Dusky Leather Armor, ~15
+      { from = 165, to = 185, spell = 7156, item = 5966, n = 1, yellow = 185, gray = 205, ups = 1, learn = 165, how = "trainer", reagents = { 4234, 4, 4236, 1, 4291, 1 } }, -- Guardian Gloves, ~20
+      { from = 185, to = 210, spell = 10499, item = 8175, n = 1, yellow = 200, gray = 220, ups = 1, learn = 180, how = "trainer", reagents = { 4304, 7, 4291, 2 } }, -- Nightscape Tunic, ~29
       { from = 210, to = 235, spell = 10548, item = 8193, n = 1, yellow = 225, gray = 245, ups = 1, learn = 210, how = "trainer", reagents = { 4304, 14, 4291, 4 } }, -- Nightscape Pants, ~29
       { from = 235, to = 270, spell = 19049, item = 15083, n = 1, yellow = 255, gray = 275, ups = 1, learn = 235, how = 15725, reagents = { 8170, 8, 2325, 1, 14341, 1 } }, -- Wicked Leather Gauntlets, ~47
       { from = 270, to = 300, spell = 19088, item = 15080, n = 1, yellow = 290, gray = 310, ups = 1, learn = 270, how = 15762, reagents = { 8170, 8, 15408, 12, 15407, 1, 14341, 1 } }, -- Heavy Scorpid Helm, ~34
@@ -125,16 +126,17 @@ ns.craftPlans = {
       { from = 197, to = 225, spell = 9935, item = 7922, n = 1, yellow = 210, gray = 230, ups = 1, learn = 190, how = "trainer", reagents = { 3859, 14, 7966, 1 } }, -- Steel Plate Helm, ~40
       { from = 225, to = 233, spell = 16641, item = 12404, n = 1, yellow = 230, gray = 235, ups = 1, learn = 225, how = "trainer", reagents = { 12365, 1 } }, -- Dense Sharpening Stone, ~9
       { from = 233, to = 250, spell = 10001, item = 7945, n = 1, yellow = 230, gray = 255, ups = 1, learn = 205, how = "trainer", reagents = { 3860, 16, 7971, 1, 1210, 4, 7966, 1, 4304, 2 } }, -- Big Black Mace, ~36
-      { from = 250, to = 255, spell = 19669, item = 15872, n = 2, yellow = 250, gray = 260, ups = 1, learn = 250, how = "trainer", reagents = { 12360, 1, 12644, 1 } }, -- Arcanite Skeleton Key, ~7
-      { from = 255, to = 300, spell = 16971, item = 12775, n = 1, yellow = 280, gray = 305, ups = 1, learn = 255, how = 12823, reagents = { 12359, 40, 12644, 6, 8170, 6 } }, -- Huge Thorium Battleaxe, ~64
+      { from = 250, to = 258, spell = 19669, item = 15872, n = 2, yellow = 250, gray = 260, ups = 1, learn = 250, how = "trainer", reagents = { 12360, 1, 12644, 1 } }, -- Arcanite Skeleton Key, ~15
+      { from = 258, to = 300, spell = 16971, item = 12775, n = 1, yellow = 280, gray = 305, ups = 1, learn = 255, how = 12823, reagents = { 12359, 40, 12644, 6, 8170, 6 } }, -- Huge Thorium Battleaxe, ~61
     },
     [165] = { -- Leatherworking
       { from = 1, to = 40, spell = 9058, item = 7276, n = 1, yellow = 40, gray = 70, ups = 1, learn = 1, how = "start", reagents = { 2318, 2, 2320, 1 } }, -- Handstitched Leather Cloak, ~39
       { from = 40, to = 75, spell = 3756, item = 4239, n = 1, yellow = 70, gray = 100, ups = 1, learn = 40, how = "trainer", reagents = { 2318, 3, 2320, 2 } }, -- Embossed Leather Gloves, ~36
       { from = 75, to = 105, spell = 9068, item = 7282, n = 1, yellow = 100, gray = 130, ups = 1, learn = 70, how = "trainer", reagents = { 2318, 10, 4231, 1, 2321, 1 }, make = { { spell = 3816, item = 4231, n = 1, reagents = { 783, 1, 4289, 1 } } } }, -- Light Leather Pants, ~31
       { from = 105, to = 150, spell = 3768, item = 4251, n = 1, yellow = 130, gray = 155, ups = 1, learn = 105, how = "trainer", reagents = { 4233, 1, 2319, 4, 2321, 1 }, make = { { spell = 3817, item = 4233, n = 1, reagents = { 4232, 1, 4289, 1 } } } }, -- Hillman's Shoulders, ~64
-      { from = 150, to = 180, spell = 9196, item = 7374, n = 1, yellow = 170, gray = 190, ups = 1, learn = 150, how = "trainer", reagents = { 4234, 10, 3824, 1, 2321, 2 } }, -- Dusky Leather Armor, ~34
-      { from = 180, to = 210, spell = 10507, item = 8176, n = 1, yellow = 200, gray = 220, ups = 1, learn = 180, how = "trainer", reagents = { 4304, 5, 4291, 2 } }, -- Nightscape Headband, ~34
+      { from = 150, to = 165, spell = 9196, item = 7374, n = 1, yellow = 170, gray = 190, ups = 1, learn = 150, how = "trainer", reagents = { 4234, 10, 3824, 1, 2321, 2 } }, -- Dusky Leather Armor, ~15
+      { from = 165, to = 185, spell = 7156, item = 5966, n = 1, yellow = 185, gray = 205, ups = 1, learn = 165, how = "trainer", reagents = { 4234, 4, 4236, 1, 4291, 1 } }, -- Guardian Gloves, ~20
+      { from = 185, to = 210, spell = 10499, item = 8175, n = 1, yellow = 200, gray = 220, ups = 1, learn = 180, how = "trainer", reagents = { 4304, 7, 4291, 2 } }, -- Nightscape Tunic, ~29
       { from = 210, to = 235, spell = 10548, item = 8193, n = 1, yellow = 225, gray = 245, ups = 1, learn = 210, how = "trainer", reagents = { 4304, 14, 4291, 4 } }, -- Nightscape Pants, ~29
       { from = 235, to = 270, spell = 19049, item = 15083, n = 1, yellow = 255, gray = 275, ups = 1, learn = 235, how = 15725, reagents = { 8170, 8, 2325, 1, 14341, 1 } }, -- Wicked Leather Gauntlets, ~47
       { from = 270, to = 300, spell = 19088, item = 15080, n = 1, yellow = 290, gray = 310, ups = 1, learn = 270, how = 15762, reagents = { 8170, 8, 15408, 12, 15407, 1, 14341, 1 } }, -- Heavy Scorpid Helm, ~34
@@ -247,6 +249,7 @@ ns.craftSources = {
   [4232] = "leather",
   [4233] = "craft",
   [4234] = "leather",
+  [4236] = "ah",
   [4289] = "vendor",
   [4291] = "vendor",
   [4304] = "leather",
@@ -700,6 +703,7 @@ ns.craftNames = {
   [4232] = "Medium Hide",
   [4233] = "Cured Medium Hide",
   [4234] = "Heavy Leather",
+  [4236] = "Cured Heavy Hide",
   [4239] = "Embossed Leather Gloves",
   [4251] = "Hillman's Shoulders",
   [4289] = "Salt",
@@ -733,6 +737,7 @@ ns.craftNames = {
   [5643] = "Recipe: Great Rage Potion",
   [5762] = "Red Linen Bag",
   [5771] = "Pattern: Red Linen Bag",
+  [5966] = "Guardian Gloves",
   [5997] = "Elixir of Minor Defense",
   [6040] = "Golden Scale Bracers",
   [6048] = "Shadow Protection Potion",
@@ -765,7 +770,7 @@ ns.craftNames = {
   [7974] = "Zesty Clam Meat",
   [8153] = "Wildvine",
   [8170] = "Rugged Leather",
-  [8176] = "Nightscape Headband",
+  [8175] = "Nightscape Tunic",
   [8193] = "Nightscape Pants",
   [8364] = "Mithril Head Trout",
   [8365] = "Raw Mithril Head Trout",
@@ -1503,6 +1508,7 @@ ptBR = [[return {
 ["Crusader's Silvered Chain Leggings"]="Perneiras Encadeadas Prateadas do Cruzado",
 ["Crusader's Silvered Chain Shirt"]="Camisa Encadeada Prateada do Cruzado",
 ["Crystal Vial"]="Ampola de Cristal",
+["Cured Heavy Hide"]="Pelego Pesado Curado",
 ["Cured Light Hide"]="Pelego Leve Curado",
 ["Cured Medium Hide"]="Pelego Médio Curado",
 ["Cured Rugged Hide"]="Pelego Rústico Curado",
@@ -1628,6 +1634,7 @@ ptBR = [[return {
 ["Guard's Silvered Chain Helm"]="Elmo Encadeado Prateado do Guarda",
 ["Guard's Silvered Chain Leggings"]="Perneiras Encadeadas Prateadas do Guarda",
 ["Guard's Silvered Chain Shirt"]="Camisa Encadeada Prateada do Guarda",
+["Guardian Gloves"]="Luvas do Guardião",
 ["Handful of Copper Bolts"]="Punhado de Parafusos de Cobre",
 ["Handstitched Leather Cloak"]="Manto de Couro Feito à Mão",
 ["Healing Potion"]="Poção de Cura",
@@ -1716,8 +1723,8 @@ ptBR = [[return {
 ["Netherpearl Shoulders"]="Omoplatas de Eterpérola",
 ["Nethershine Cuffs"]="Manilhas de Eterlume",
 ["Nethershine Shoulders"]="Omoplatas de Eterlume",
-["Nightscape Headband"]="Bandana da Escapada Noturna",
 ["Nightscape Pants"]="Calças da Escapada Noturna",
+["Nightscape Tunic"]="Túnica da Escapada Noturna",
 ["No Slip SAF-T Padding"]="Revestimento SGR-O Antiderrapante",
 ["Officer's Gauntlet"]="Manoplas do Oficial",
 ["Officer's Pauldrons"]="Brafoneiras do Oficial",
@@ -2275,6 +2282,7 @@ deDE = [[return {
 ["Crawler Claw"]="Kriecherklaue",
 ["Crusader's Boots"]="Kreuzfahrerstiefel des Banditen",
 ["Crystal Vial"]="Kristallphiole",
+["Cured Heavy Hide"]="Geschmeidiger schwerer Balg",
 ["Cured Light Hide"]="Geschmeidiger leichter Balg",
 ["Cured Medium Hide"]="Geschmeidiger mittlerer Balg",
 ["Cured Rugged Hide"]="Geschmeidiger unverwüstlicher Balg",
@@ -2302,6 +2310,7 @@ deDE = [[return {
 ["Great Rage Potion"]="Großer Wuttrank",
 ["Greater Astral Essence"]="Große Astralessenz",
 ["Greater Magic Wand"]="Großer Magiezauberstab",
+["Guardian Gloves"]="Wächterhandschuhe",
 ["Handful of Copper Bolts"]="Eine Hand voll Kupferbolzen",
 ["Handstitched Leather Cloak"]="Handgenähter Lederumhang",
 ["Healing Potion"]="Heiltrank",
@@ -2350,8 +2359,8 @@ deDE = [[return {
 ["Mithril Gyro-Shot"]="Gyro-Mithrilgeschoss",
 ["Mithril Head Trout"]="Mithrilkopfforelle",
 ["Nature Protection Potion"]="Naturschutztrank",
-["Nightscape Headband"]="Stirnband des Nachtschleichers",
 ["Nightscape Pants"]="Hose des Nachtschleichers",
+["Nightscape Tunic"]="Tunika des Nachtschleichers",
 ["Oily Blackmouth"]="Öliges Schwarzmaul",
 ["Pattern: Azure Silk Cloak"]="Muster: Azurblauer Seidenumhang",
 ["Pattern: Brawler's Leather Hood"]="Muster: Lederkapuze des Grubenkämpfers",
@@ -2418,6 +2427,7 @@ deDE = [[return {
 ["Silvered Bronze Boots"]="Bronzene Stiefel mit Versilberung",
 ["Silverleaf"]="Silberblatt",
 ["Simple Linen Pants"]="Einfache Leinenhose",
+["Simple Poultice"]="Einfache Schlammpackung",
 ["Simple Wood"]="Einfaches Holz",
 ["Small Brilliant Shard"]="Kleiner glänzender Splitter",
 ["Smoked Sagefish"]="Geräucherter Weisenfisch",
@@ -2485,6 +2495,7 @@ frFR = [[return {
 ["Crawler Claw"]="Pince de clampant",
 ["Crusader's Boots"]="Bottes de croisé de brigandage",
 ["Crystal Vial"]="Fiole de cristal",
+["Cured Heavy Hide"]="Peau lourde traitée",
 ["Cured Light Hide"]="Peau légère traitée",
 ["Cured Medium Hide"]="Peau moyenne traitée",
 ["Cured Rugged Hide"]="Peau robuste traitée",
@@ -2512,6 +2523,7 @@ frFR = [[return {
 ["Great Rage Potion"]="Potion de Grande rage",
 ["Greater Astral Essence"]="Essence astrale supérieure",
 ["Greater Magic Wand"]="Baguette magique supérieure",
+["Guardian Gloves"]="Gants de gardien",
 ["Handful of Copper Bolts"]="Poignée de boulons en cuivre",
 ["Handstitched Leather Cloak"]="Cape en cuir cousu main",
 ["Healing Potion"]="Potion de soins",
@@ -2560,8 +2572,8 @@ frFR = [[return {
 ["Mithril Gyro-Shot"]="Balle gyroscopique en mithril",
 ["Mithril Head Trout"]="Truite tête-mithril",
 ["Nature Protection Potion"]="Potion de protection contre la Nature",
-["Nightscape Headband"]="Bandeau de la nuit",
 ["Nightscape Pants"]="Pantalon de la nuit",
+["Nightscape Tunic"]="Tunique de la nuit",
 ["Oily Blackmouth"]="Bouche-noire huileux",
 ["Pattern: Azure Silk Cloak"]="Patron : Cape azur en soie",
 ["Pattern: Heavy Scorpid Helm"]="Patron : Heaume en écailles de scorpide épaisses",
@@ -2620,6 +2632,7 @@ frFR = [[return {
 ["Silvered Bronze Boots"]="Bottes en bronze argenté",
 ["Silverleaf"]="Feuillargent",
 ["Simple Linen Pants"]="Pantalon en lin écru",
+["Simple Poultice"]="Cataplasme simple",
 ["Simple Wood"]="Bois simple",
 ["Small Brilliant Shard"]="Petit éclat brillant",
 ["Smoked Sagefish"]="Sagerelle fumée",
@@ -2687,6 +2700,7 @@ esES = [[return {
 ["Crawler Claw"]="Garra de reptador",
 ["Crusader's Boots"]="Botas de cruzado",
 ["Crystal Vial"]="Vial de cristal",
+["Cured Heavy Hide"]="Pellejo pesado curado",
 ["Cured Light Hide"]="Pellejo ligero curado",
 ["Cured Medium Hide"]="Pellejo medio curado",
 ["Cured Rugged Hide"]="Pellejo basto curado",
@@ -2714,6 +2728,7 @@ esES = [[return {
 ["Great Rage Potion"]="Gran poción de ira",
 ["Greater Astral Essence"]="Esencia astral superior",
 ["Greater Magic Wand"]="Varita mágica superior",
+["Guardian Gloves"]="Guantes de guardián",
 ["Handful of Copper Bolts"]="Un puñado de tornillos de cobre",
 ["Handstitched Leather Cloak"]="Capa de cuero cosida a mano",
 ["Healing Potion"]="Poción de curación",
@@ -2762,8 +2777,8 @@ esES = [[return {
 ["Mithril Gyro-Shot"]="Girotiro de mitril",
 ["Mithril Head Trout"]="Trucha de cabeza de mitril",
 ["Nature Protection Potion"]="Poción de protección de Naturaleza",
-["Nightscape Headband"]="Cinta Nochefugaz",
 ["Nightscape Pants"]="Pantalones Nochefugaz",
+["Nightscape Tunic"]="Túnica Nochefugaz",
 ["Oily Blackmouth"]="Bocanegra graso",
 ["Pattern: Azure Silk Cloak"]="Patrón: capa de seda azur",
 ["Pattern: Heavy Scorpid Helm"]="Patrón: yelmo de escórpido pesado",
@@ -2889,6 +2904,7 @@ esMX = [[return {
 ["Crawler Claw"]="Garra de reptador",
 ["Crusader's Boots"]="Botas de cruzado",
 ["Crystal Vial"]="Vial de cristal",
+["Cured Heavy Hide"]="Pellejo pesado curtido",
 ["Cured Light Hide"]="Pellejo ligero curtido",
 ["Cured Medium Hide"]="Pellejo medio curtido",
 ["Cured Rugged Hide"]="Pellejo basto curtido",
@@ -2916,6 +2932,7 @@ esMX = [[return {
 ["Great Rage Potion"]="Poción de gran ira",
 ["Greater Astral Essence"]="Esencia astral superior",
 ["Greater Magic Wand"]="Varita mágica superior",
+["Guardian Gloves"]="Guantes de guardián",
 ["Handful of Copper Bolts"]="Puñado de tornillos de cobre",
 ["Handstitched Leather Cloak"]="Capa de cuero cosida a mano",
 ["Healing Potion"]="Poción de sanación",
@@ -2964,8 +2981,8 @@ esMX = [[return {
 ["Mithril Gyro-Shot"]="Girotiro de mitril",
 ["Mithril Head Trout"]="Trucha cabeza de mitril",
 ["Nature Protection Potion"]="Poción de Protección contra la Naturaleza",
-["Nightscape Headband"]="Cinta Nochefugaz",
 ["Nightscape Pants"]="Pantalones Nochefugaz",
+["Nightscape Tunic"]="Guerrera Nochefugaz",
 ["Oily Blackmouth"]="Bocanegra graso",
 ["Pattern: Azure Silk Cloak"]="Patrón: capa de seda azur",
 ["Pattern: Heavy Scorpid Helm"]="Patrón: yelmo de escórpido grueso",
@@ -3024,6 +3041,7 @@ esMX = [[return {
 ["Silvered Bronze Boots"]="Botas de bronce bañadas en plata",
 ["Silverleaf"]="Hojaplata",
 ["Simple Linen Pants"]="Pantalones de lino sencillos",
+["Simple Poultice"]="Cataplasma simple",
 ["Simple Wood"]="Madera simple",
 ["Small Brilliant Shard"]="Fragmento luminoso pequeño",
 ["Smoked Sagefish"]="Sabiola ahumada",

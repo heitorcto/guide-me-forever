@@ -912,10 +912,16 @@ end
 -- Flight paths the route may use: the ones learned from the flight map (or, before that,
 -- the race's capital), plus the one in the zone you are in, since talking to its flight
 -- master is enough to learn it.
+-- Where you can fly to: the flight paths you know (and, before any flight map was read, your
+-- capital's). Taking off is from any flight master (talking to it teaches its flight path, Hop).
+-- A flight master of the zone you are in is not a place to fly to unless you know it
+-- (13/12/2026, print of the user next to Marshal's Refuge, Un'Goro: "Voe para Cratera Un'Goro",
+-- from Gryfe to Shaethis Darkoak, a flight master of the database at Valor's Rest that is not on
+-- Forever's flight map; the zone's rule made it a destination).
 local function UsableFlight(flight, known, learned, playerZone, capital)
   if known[flight.npc] then return true end
   if not learned and flight.npc == capital then return true end
-  return ZoneOf(flight.mapID) == playerZone
+  return false
 end
 
 -- For planning ahead (which segment comes next, /gm audit): the flight paths a character
