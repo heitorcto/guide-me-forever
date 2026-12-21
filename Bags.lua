@@ -27,6 +27,7 @@ local lootOpen = false
 local blocking = {} -- windows open that an opening would get in the way of
 local lastOpen, opening = 0, nil -- (the slot just opened: an error right after it marks the item)
 local noOpen = {} -- items the game wouldn't open this session (a box still locked)
+local taking = false -- our own LootSlot is running: the hook on it leaves it alone
 local pendingLoot = false -- the game said "inventory full" while looting: room waits for your next click
 local deleted -- { link, count, loot (the link of what it made room for), at }
 
@@ -111,6 +112,12 @@ function ns.BagsDeleted()
 end
 
 -- Room for the loot item worth it, then loot it. True when something went.
+local function Take(slot)
+  taking = true
+  Api.LootSlot(slot)
+  taking = false
+end
+
 local function RoomForLoot(onlySlot)
   local slot, item
   if onlySlot then
@@ -121,9 +128,9 @@ local function RoomForLoot(onlySlot)
   end
   if not slot then return false end
   local free = Api.GetFreeBagSlots()
-  if free and free > 0 then Api.LootSlot(slot) return false end -- (room already: just loot it)
+  if free and free > 0 then Take(slot) return false end -- (room already: just loot it)
   if not MakeRoom(item) then return false end
-  Api.LootSlot(slot)
+  Take(slot)
   return true
 end
 
@@ -199,7 +206,7 @@ events:SetScript("OnEvent", function(_, event, ...)
     -- The loot window's item clicked with the bags full: room is made in the same click (the
     -- game's "inventory full" comes later, so the bags are looked at here).
     Api.HookLootSlot(function(slot)
-      if not (lootOpen and ns.GetSetting("deleteJunkForLoot")) then return end
+      if taking or not (lootOpen and ns.GetSetting("deleteJunkForLoot")) then return end
       local free = Api.GetFreeBagSlots()
       if not (pendingLoot or (free and free == 0)) then return end
       local item = Api.GetLootSlotItem(slot)

@@ -3,7 +3,9 @@
 --   S|<guide>|<stop>|<stops>|<quests of the stop>|<its lines>   the guide and stop you are on
 --                                                    (lines: "accept:111,turnin:106", to find the
 --                                                    same place in a guide numbered otherwise)
---   L|<quest>[r],...                                 your quest log (r: ready to hand in)
+--   L|<quest>[r],...                                 your quest log (r: ready to hand in): the
+--                                                    quests of the others' stops first, then the
+--                                                    rest, as many as fit
 --   C|<quest>,...                                    which of the quests the others' stops ask
 --                                                    about you have done
 -- The window then says, under the stop, where the others are ("Ana at this stop, Beto at stop
@@ -20,7 +22,6 @@ local MAX_MESSAGE = 250
 local MAX_NAMES = 3 -- named in the stop's line; the rest are counted
 
 local members = {} -- [name] = { guide, stop, stops, quests = { [id] = true }, log = { [id] = "a"|"r" }, done = { [id] = true } }
-local asked = {} -- [quest] = true: the quests of the others' stops (answered with C)
 local sent = { S = "", L = "", C = "" }
 local lastSend = { S = 0, L = 0, C = 0 }
 local pending = {}
@@ -33,7 +34,8 @@ end
 
 local function Send(kind, body)
   local message = kind .. "|" .. body
-  if #message > MAX_MESSAGE then message = message:sub(1, MAX_MESSAGE) end
+  -- (never in the middle of a quest's number: it would be another quest)
+  if #message > MAX_MESSAGE then message = message:sub(1, MAX_MESSAGE + 1):gsub("[^,]*$", ""):gsub(",$", "") end
   if message == sent[kind] then return end
   local now = Api.GetTime()
   if now - lastSend[kind] < SEND_EVERY then
@@ -83,6 +85,18 @@ local function StopKeys(state)
   return list
 end
 
+-- The quests of the stops the others are on now, in order.
+local function AskedQuests()
+  local list, seen = {}, {}
+  for _, member in pairs(members) do
+    for q in pairs(member.quests) do
+      if not seen[q] then seen[q] = true list[#list + 1] = q end
+    end
+  end
+  table.sort(list)
+  return list, seen
+end
+
 -- Tells the group where you are and what you have (when it changed).
 function ns.GroupSyncNow()
   if not Enabled() then return end
@@ -91,16 +105,18 @@ function ns.GroupSyncNow()
     Send("S", table.concat({ state.guide.id, state.stopIndex, #state.stops, table.concat(StopQuests(state), ","),
       table.concat(StopKeys(state), ",") }, "|"))
   end
-  local log = {}
+  local asked, isAsked = AskedQuests()
+  local log, rest = {}, {}
   for _, quest in ipairs(Api.GetQuestLogQuests()) do
-    log[#log + 1] = quest.questID .. (quest.isComplete and "r" or "")
+    local to = isAsked[quest.questID] and log or rest
+    to[#to + 1] = quest.questID .. (quest.isComplete and "r" or "")
   end
+  for _, entry in ipairs(rest) do log[#log + 1] = entry end
   Send("L", table.concat(log, ","))
   local done = {}
-  for q in pairs(asked) do
+  for _, q in ipairs(asked) do
     if Api.IsQuestCompleted(q) then done[#done + 1] = q end
   end
-  table.sort(done)
   Send("C", table.concat(done, ","))
 end
 
@@ -125,12 +141,8 @@ local function OnMessage(message, sender)
     member.keys = {}
     for key in (keys or ""):gmatch("[^,]+") do member.keys[key] = true end
     member.quests = {}
-    local new = false
-    for _, q in ipairs(Numbers(quests)) do
-      member.quests[q] = true
-      if not asked[q] then asked[q], new = true, true end
-    end
-    if new then ns.GroupSyncNow() end
+    for _, q in ipairs(Numbers(quests)) do member.quests[q] = true end
+    ns.GroupSyncNow() -- (what they ask about now; the same answer isn't sent again)
   elseif kind == "L" then
     member.log = {}
     for id, ready in (body or ""):gmatch("(%d+)(r?)") do member.log[tonumber(id)] = ready == "r" and "r" or "a" end

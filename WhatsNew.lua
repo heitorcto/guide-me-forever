@@ -18,12 +18,10 @@ local C = ns.COLORS
 -- and `fixes`: the keys of one line each.
 local NEWS = {
   {
-    since = "2.5.1",
+    since = "2.5.2",
     items = {},
-    better = { "NEWS_BETTER_NAMES", "NEWS_BETTER_LEVELS", "NEWS_BETTER_AEONAS",
-      "NEWS_BETTER_CENTAURS", "NEWS_BETTER_WHOLE_STEP" },
-    fixes = { "NEWS_FIX_UNGORO", "NEWS_FIX_SPIRE", "NEWS_FIX_MARKET", "NEWS_FIX_ORDER",
-      "NEWS_FIX_MAP" },
+    better = { "NEWS_BETTER_ROUTE", "NEWS_BETTER_DUNGEONS" },
+    fixes = { "NEWS_FIX_STUCK", "NEWS_FIX_GROUP", "NEWS_FIX_LOOT" },
   },
 }
 
