@@ -224,6 +224,8 @@ events:SetScript("OnEvent", function(_, event, ...)
     keys:SetScript("OnKeyDown", OnInput)
   elseif event == "LOOT_OPENED" then
     lootOpen = true
+    -- (it did open: whatever else went wrong in that second wasn't about it)
+    if opening and Api.GetTime() - lastOpen < 1 then noOpen[opening], opening = nil, nil end
   elseif event == "LOOT_CLOSED" then
     lootOpen, pendingLoot = false, false
   elseif event == "UI_ERROR_MESSAGE" then
@@ -238,7 +240,6 @@ events:SetScript("OnEvent", function(_, event, ...)
     end
     -- an error right after an opening: the game won't open that item now (a box still locked)
     if opening and Api.GetTime() - lastOpen < 1 then noOpen[opening] = true end
-    opening = nil
   elseif event == "BAG_UPDATE_DELAYED" then
     opening = nil
     SortAmmo()

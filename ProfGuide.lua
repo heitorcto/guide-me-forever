@@ -267,22 +267,12 @@ end
 
 -- What is done ---------------------------------------------------------------------------------
 
--- Whether you know a stretch's recipe: the game (a spell you know), the profession window the last
--- time it was open (CraftPlan.lua), or a trainer that showed it learned (charDB.knownRecipes[skill].trained).
-local function KnowsRecipe(skill, stage)
-  if stage.spell and Api.IsSpellKnown(stage.spell) then return true end
-  if ns.KnowsCraftRecipe and ns.KnowsCraftRecipe(skill, stage) then return true end
-  local known = ns.charDB and ns.charDB.knownRecipes and ns.charDB.knownRecipes[skill]
-  local name = ns.CraftRecipeName and ns.CraftRecipeName(stage)
-  return known and known.trained and name and known.trained[name] and true or false
-end
-
 -- Whether a recipe of the plan is still needed: not known, and your skill not past its stretch.
 local function RecipeNeeded(skill, index, rank)
   local plan = Plan(skill)
   local stage = plan and plan[index]
   if not stage or rank >= stage.to then return false end
-  return not KnowsRecipe(skill, stage)
+  return not ns.KnowsCraftRecipe(skill, stage) -- (CraftPlan.lua)
 end
 
 local function StepStatus(guide, step, p, level)

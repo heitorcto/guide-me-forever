@@ -16,7 +16,6 @@ local dead = {} -- GUID -> { npc, wanted = { [itemID] = true } }, for its loot
 local deadOrder = {}
 local looted = {} -- "GUID:itemID" counted already
 local wanted, wantedDirty = {}, true
-local myGUID, petGUID
 local info = { combatLog = false, kills = 0, viaLog = 0, viaPoll = 0, drops = 0 }
 
 local function DB()
@@ -157,25 +156,6 @@ local function OnLoot()
   end
 end
 
--- Kills seen through the combat log: mobs you or your pet hit, when they die.
-local MINE = _G.COMBATLOG_OBJECT_AFFILIATION_MINE or 1
-local function OnCombatLog()
-  local getInfo = Api.Lookup("CombatLogGetCurrentEventInfo")
-  if not getInfo then return end
-  local _, sub, _, source, _, sourceFlags, _, dest = getInfo()
-  if not (Api.Readable(sub) and Api.Readable(dest)) then return end
-  if sub == "UNIT_DIED" or sub == "PARTY_KILL" then
-    if engaged[dest] then Killed(dest, "viaLog") end
-    return
-  end
-  if not (Api.Readable(source) and Api.Readable(sourceFlags)) then return end
-  if (source == myGUID or (petGUID and source == petGUID) or (type(sourceFlags) == "number" and bit.band(sourceFlags, MINE) > 0))
-    and (sub:find("_DAMAGE", 1, true) or sub:find("_MISSED", 1, true) or sub == "SPELL_AURA_APPLIED")
-    and NpcOf(dest) and not engaged[dest] then
-    engaged[dest] = Api.GetTime()
-  end
-end
-
 -- Without the combat log: the units you can see (target, nameplates) in a fight with you, and
 -- when they lie dead.
 local UNITS = { "target", "focus", "mouseover" }
@@ -207,27 +187,13 @@ local function Poll()
 end
 
 local frame = CreateFrame("Frame")
-frame:RegisterEvent("PLAYER_LOGIN")
 frame:RegisterEvent("LOOT_OPENED")
 frame:RegisterEvent("QUEST_LOG_UPDATE")
-frame:RegisterEvent("UNIT_PET")
 -- The combat log is protected for addons in this client: registering it, even inside pcall, makes
 -- the game report a forbidden action (03/12/2026, in game: ADDON_ACTION_FORBIDDEN 'UNKNOWN()' at
 -- this line, three times). Deaths are seen by looking at the target and the nameplates.
-info.combatLog = false
-frame:SetScript("OnEvent", function(_, event, ...)
-  if event == "COMBAT_LOG_EVENT_UNFILTERED" then
-    OnCombatLog()
-  elseif event == "LOOT_OPENED" then
-    OnLoot()
-  elseif event == "QUEST_LOG_UPDATE" then
-    wantedDirty = true
-  else
-    local unitGUID = Api.Lookup("UnitGUID")
-    myGUID = unitGUID and unitGUID("player")
-    petGUID = unitGUID and unitGUID("pet")
-    if not Api.Readable(petGUID) then petGUID = nil end
-  end
+frame:SetScript("OnEvent", function(_, event)
+  if event == "LOOT_OPENED" then OnLoot() else wantedDirty = true end
 end)
 local elapsed = 0
 frame:SetScript("OnUpdate", function(_, dt)

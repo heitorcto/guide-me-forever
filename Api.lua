@@ -610,6 +610,7 @@ end
 -- True when the quest's objectives are done and it can be turned in. Any of the game's ways
 -- of saying so counts: on Forever the quest tracker can say "Ready for turn-in" while the
 -- objective count still shows 9/10.
+local hasObjectives = {} -- [questID] = true: seen with something to do, so it isn't asked again
 function Api.IsQuestReady(questID)
   if not questID then return false end
   -- A quest marked in the guides (`untilTurnin`): the game calls it complete from the start (Dreadsteed of Xoroth: the ritual, then the hand-in to the spirit that
@@ -629,9 +630,10 @@ function Api.IsQuestReady(questID)
   -- A quest with nothing to do but talk to someone ("Report to the Image of Archmage Modera")
   -- is ready as soon as it is in your log. The game may not say so, and
   -- the turn-in would be skipped.
-  if Api.IsOnQuest(questID) then
+  if not hasObjectives[questID] and Api.IsOnQuest(questID) then
     local objectives = Api.GetQuestObjectives(questID)
-    if objectives and #objectives == 0 then return true end
+    if objectives and #objectives == 0 then return not Api.IsQuestFailed(questID) end
+    hasObjectives[questID] = objectives ~= nil or nil
   end
   if isComplete then return false end
   for _, quest in ipairs((Api.GetQuestLogQuests())) do
