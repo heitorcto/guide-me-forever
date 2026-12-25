@@ -348,14 +348,7 @@ local function Here()
   return mapID, px, py, north, west, continent
 end
 
-local function WorldOf(point)
-  if point.worldNorth == nil then
-    local north, west, continent = Api.MapToWorld(point.mapID, point.x / 100, point.y / 100)
-    point.worldNorth, point.worldWest, point.worldContinent = north or false, west, continent
-  end
-  if not point.worldNorth then return nil end
-  return point.worldNorth, point.worldWest, point.worldContinent
-end
+local WorldOf = ns.PointWorld -- (Travel.lua)
 
 -- Of points ({ mapID, x, y }), the one to go to: of the CANDIDATES nearest in a straight line on
 -- your continent (every one when none is there), the nearest by travel time (Travel.lua). Kept for
@@ -542,14 +535,9 @@ local function NearAuction(point)
   local n, w, c = WorldOf(point)
   if not n then return true end
   local faction = Api.GetPlayerFaction()
-  local wanted = faction == "Horde" and "H" or "A"
   local services = ns.travelData and ns.travelData.services
   for _, a in ipairs(services and services.auctioneer or {}) do
-    if (a.faction == nil or a.faction == "AH" or a.faction == wanted)
-      and not (ns.IsEnemyHome and ns.IsEnemyHome(a.mapID, faction))
-      and DistanceOf(a, n, w, c) <= AUCTION_NEAR then
-      return true
-    end
+    if ns.ForFaction(a, faction) and DistanceOf(a, n, w, c) <= AUCTION_NEAR then return true end
   end
   return false
 end

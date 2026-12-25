@@ -645,7 +645,9 @@ local function GridPoints(g, start, goal, sync)
         break
       end
     end
-    if fresh and not first then first = 2 end
+    -- (from where its search began, its first point, even with no clear line there: standing in a
+    -- house or a cave under a cliff, every plan searched the whole way round again)
+    if not first and (fresh or Dist(start, { n = way.sn, w = way.sw }) < REPLAN_MOVE) then first = 2 end
   end
   if not first then
     if not BeginGrid(g, start, goal) then

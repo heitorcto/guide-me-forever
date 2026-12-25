@@ -209,7 +209,8 @@ function ns.GroupLine(state)
     if m.guide then
       local same = state.guide and m.guide == state.guide.id
       local at = same and MyStop(state, m)
-      if same and (at or m.stop) == state.stopIndex then
+      -- (their own number only without their lines: with them, a stop you don't have isn't yours)
+      if same and (at or (not next(m.keys or {}) and m.stop)) == state.stopIndex then
         here[#here + 1] = name
       elseif same and at then
         -- (in your numbering)

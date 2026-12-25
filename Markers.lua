@@ -115,8 +115,15 @@ local function NewSegments(parent, count)
   return pool
 end
 
+-- (only the ones in use, pool.used, are hidden: with nothing to draw, hiding every piece of every
+-- line was some 4,800 calls to the game a second)
+local function HideFrom(pool, first)
+  for i = first, pool.used or 0 do HideTrail(pool[i]) end
+  pool.used = first - 1
+end
+
 local function HideSegments(pool)
-  for _, trail in ipairs(pool) do HideTrail(trail) end
+  HideFrom(pool, 1)
 end
 
 -- The part of the segment a-b inside the circle of `radius` round (0, 0), or nil.
@@ -149,7 +156,7 @@ local function DrawSegments(pool, relativeTo, point, pts, thickness, unit, gap, 
       DrawTrail(pool[used], relativeTo, point, x0, y0, x1, y1, thickness, unit, i == 1 and gap or 0)
     end
   end
-  for i = used + 1, #pool do HideTrail(pool[i]) end
+  HideFrom(pool, used + 1)
 end
 
 -- The player's place and the way's points in yards (north, west), or nil.
@@ -395,9 +402,8 @@ ns.OnGuideUpdate(function(state)
 end)
 
 -- Minimap: the diamond and its patch, for the places inside the minimap's circle.
-local minimapPlaces = {}
+local minimapPlaces, placesShown = {}, 0
 for i = 1, MAX_PLACES do minimapPlaces[i] = PlaceMark(minimapLayer) end
-
 local function UpdateMinimapPlaces()
   local shown = 0
   if ns.GetSetting("minimapPin") and not ns.IsAllHidden() and #places > 0 then
@@ -436,10 +442,11 @@ local function UpdateMinimapPlaces()
       end
     end
   end
-  for i = shown + 1, MAX_PLACES do
+  for i = shown + 1, placesShown do
     minimapPlaces[i].mark:Hide()
     minimapPlaces[i].area:Hide()
   end
+  placesShown = shown
 end
 
 -- World map: placed again when the places or the map change; only the size follows the zoom.
@@ -568,14 +575,16 @@ local function UpdateMinimapOutline()
   mm.rotating = Api.IsMinimapRotating()
   local angle = -(Api.GetPlayerFacing() or 0)
   mm.cos, mm.sin = math.cos(angle), math.sin(angle)
-  -- (only the stretches near the minimap: the rest is cut off anyway)
+  -- (only the stretches near the minimap: the rest is cut off anyway. Near by any part of them, not
+  -- by where they start: in the middle of a long one the line under you was missing)
   local reach = Api.GetMinimapRadiusYards() * 1.5
   local color, width = OutlineStyle()
   local used = 0
   for i = 1, #pts - 1 do
     local a, b = pts[i], pts[i + 1]
     if used >= #minimapOutline then break end
-    if math.abs(a.n - pn) < reach and math.abs(a.w - pw) < reach then
+    if math.min(a.n, b.n) - pn < reach and pn - math.max(a.n, b.n) < reach
+      and math.min(a.w, b.w) - pw < reach and pw - math.max(a.w, b.w) < reach then
       local x0, y0 = ToPixels(a.n - pn, a.w - pw)
       local x1, y1 = ToPixels(b.n - pn, b.w - pw)
       x0, y0, x1, y1 = ClipToCircle(x0, y0, x1, y1, radiusPixels - 2)
@@ -586,7 +595,7 @@ local function UpdateMinimapOutline()
       end
     end
   end
-  for i = used + 1, #minimapOutline do HideTrail(minimapOutline[i]) end
+  HideFrom(minimapOutline, used + 1)
 end
 
 local worldOutline

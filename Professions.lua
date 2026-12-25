@@ -20,21 +20,7 @@ local L, Api = ns.L, ns.Api
 
 local data = ns.travelData or {}
 
-local function World(point)
-  if point.worldNorth == nil then
-    local north, west, continent = Api.MapToWorld(point.mapID, point.x / 100, point.y / 100)
-    point.worldNorth, point.worldWest, point.worldContinent = north or false, west, continent
-  end
-  if not point.worldNorth then return nil end
-  return point.worldNorth, point.worldWest, point.worldContinent
-end
-
-local function ForFaction(point, faction)
-  -- (never in the other faction's home: Travel.lua)
-  if point.mapID and ns.IsEnemyHome and ns.IsEnemyHome(point.mapID, faction) then return false end
-  local wanted = faction == "Alliance" and "A" or "H"
-  return point.faction == nil or point.faction == "AH" or point.faction == wanted
-end
+local World, ForFaction = ns.PointWorld, ns.ForFaction -- (Travel.lua)
 
 -- Your professions: { skill, name, rank, max }, the skill line found by its name.
 local function Mine()
