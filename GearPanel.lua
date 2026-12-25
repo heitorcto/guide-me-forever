@@ -31,7 +31,6 @@ local CARD_HEAD = 30 -- the slot's name
 local ICON = 32
 local ENTRY_HEIGHT = 46 -- an item: its icon, name and source
 local EMPTY_HEIGHT = 26 -- a card with nothing in it: one line of words
-local SLOT_WIDTH = CARD_PAD -- (where the entries start in the card)
 local MORE_SHOWN = 3 -- the next ones under "3 more"
 local REDRAW = 0.25 -- seconds: while the items are being scored
 local QUALITY = {

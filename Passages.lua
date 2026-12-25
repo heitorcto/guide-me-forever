@@ -19,7 +19,7 @@
 --     stairs are learned as you walk them (GuideMeDB.passages.stairs).
 
 local _, ns = ...
-local L, Api = ns.L, ns.Api
+local Api = ns.Api
 
 local TICK = 0.5
 local WALK_STEP = 40 -- yards between two looks: more than that is a flight, a hearth, a portal

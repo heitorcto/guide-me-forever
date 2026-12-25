@@ -65,7 +65,6 @@ end
 -- Gathering ----------------------------------------------------------------------------------
 
 local GATHER_KIND = { [186] = "mining", [182] = "herbalism" }
-local SKINNING = 393
 local Trip, RouteOf, NodeByName -- (the trips you ask for, below)
 local ORANGE, YELLOW, GREEN = 25, 50, 100 -- points above a node's skill: its color goes down
 local ZONES_SHOWN = 3

@@ -251,6 +251,16 @@ end
 
 -- Events -----------------------------------------------------------------------------------
 
+local syncSoon = false -- (the quest log's event comes several times a second in a fight)
+local function SyncSoon()
+  if syncSoon or not Enabled() then return end
+  syncSoon = true
+  Api.After(SEND_EVERY, function()
+    syncSoon = false
+    ns.GroupSyncNow()
+  end)
+end
+
 local events = CreateFrame("Frame")
 events:RegisterEvent("PLAYER_LOGIN")
 events:RegisterEvent("GROUP_ROSTER_UPDATE")
@@ -268,7 +278,7 @@ events:SetScript("OnEvent", function(_, event, prefix, message, _, sender)
     ns.GroupSyncNow()
     ns.NotifyGuideUpdate()
   else
-    ns.GroupSyncNow()
+    SyncSoon()
   end
 end)
 

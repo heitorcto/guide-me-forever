@@ -2058,10 +2058,6 @@ local function Shown(name)
   return frame and frame.IsShown and frame:IsShown() and frame or nil
 end
 
-local function ItemIDOf(link)
-  return type(link) == "string" and tonumber(link:match("item:(%d+)")) or nil
-end
-
 local function ModernCraft(window)
   local ids, info = lookup("C_TradeSkillUI.GetAllRecipeIDs"), lookup("C_TradeSkillUI.GetRecipeInfo")
   if not (ids and info) then return nil end

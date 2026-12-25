@@ -26,7 +26,6 @@ local PURCHASES = 3 -- rows for the guide's purchases
 local HIGH_LEVEL = 2000 -- above the window's art
 local TIP_ITEMS = 12 -- items named in the sell button's tooltip
 
-local QUEST_CODE = "|cffffd100"
 
 -- The panel ------------------------------------------------------------------------------
 

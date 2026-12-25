@@ -17,7 +17,7 @@
 --    arrows or bullets go onto the first one, so the pouch keeps its slots.
 
 local _, ns = ...
-local Api, L = ns.Api, ns.L
+local Api = ns.Api
 
 local OPEN_EVERY = 1 -- seconds between two openings
 local DELETED_SHOWN = 30 -- seconds the stop says what went

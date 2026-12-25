@@ -1186,7 +1186,7 @@ events:SetScript("OnEvent", function(_, event, itemID, success)
   end
   -- Scores are kept per item link and spec; what you can use changes with level and skills.
   if event == "PLAYER_LEVEL_UP" or event == "SKILL_LINES_CHANGED" or event == "GET_ITEM_INFO_RECEIVED" then usableCache = {} end
-  UpdateSoon(event == "GET_ITEM_INFO_RECEIVED" and (event .. " " .. tostring(itemID)) or event)
+  UpdateSoon(event)
 end)
 
 ns.OnSettingChanged(function(key)

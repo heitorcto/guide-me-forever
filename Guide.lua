@@ -3626,8 +3626,9 @@ local function RefreshProfession(guide)
   if step and not state.inInstance then
     -- (a trip you asked for still goes first: the class trainer, a vendor, "Onde fica")
     local trip = (ns.TrainerTrip and ns.TrainerTrip()) or (ns.VendorTrip and ns.VendorTrip()) or (ns.WhereTrip and ns.WhereTrip())
-    local ok, target = true, trip
+    local target = trip
     if not target and state.stepStatus ~= DONE then
+      local ok
       ok, target = pcall(ns.ProfessionStepTarget, guide, step)
       if not ok then
         ns.NoteError("ProfessionStepTarget", target)
