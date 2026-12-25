@@ -172,7 +172,7 @@ local function PlaceNote(scroll, button, verdict, base)
   local textWidth = noteWidth - MARK_SIZE - MARK_GAP
   if verdict.go then
     note.link.quest = button.questID
-    note.link:SetSize((note.link.text:GetStringWidth() or 50) + 2, LINE_SIZE + 4)
+    note.link:SetSize((note.link.text:GetStringWidth() or 50) + ns.LINK_PAD, LINE_SIZE + 4)
     note.link:Show()
     textWidth = textWidth - note.link:GetWidth() - LINK_GAP
   else
@@ -319,7 +319,7 @@ local function Decorate(fresh)
     if changed and scroll.Contents and scroll.Contents.Layout then scroll.Contents:Layout() end
     UpdateToolbar()
   end)
-  if not ok and ns.NoteError then ns.NoteError(err) end
+  if not ok and ns.NoteError then ns.NoteError("QuestLogNotes", err) end
 end
 
 local function Visible()

@@ -713,7 +713,6 @@ L.TALENT_BAR_CHANGE = "Change build"
 L.HELP_TALENTS = "/gm talents - where the next talent point goes"
 
 L.TRAVEL_TITLE = "Head to %s"
-L.TRAVEL_FIRST_STEP = "Once there, %s"
 L.TRAVEL_OTHER_CONTINENT = "%s is on %s. Take a boat, zeppelin or portal; the arrow picks up once you are there."
 L.ROUTE_WALK_TO_FLIGHT = "Go to the flight master at %s"
 L.ROUTE_FLY = "Fly to %s"

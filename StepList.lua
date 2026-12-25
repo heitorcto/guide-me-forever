@@ -258,7 +258,7 @@ local function Update(center)
   -- (a finished guide has no current step to go to: 10/12/2026, the user clicked and nothing happened)
   footer:SetShown(guide ~= nil and (state.manual or state.step ~= nil))
   footer.text:SetText(state.manual and L.UI_GO_TO_OPEN or L.LIST_CURRENT)
-  footer:SetWidth(math.max(40, footer.text:GetStringWidth() or 0))
+  footer:SetWidth(math.max(40, (footer.text:GetStringWidth() or 0) + ns.LINK_PAD))
   local id = guide and guide.id
   if id ~= shownGuide then center = true end
   -- (another stop of the guide: the list follows it; otherwise it stays where you scrolled it)

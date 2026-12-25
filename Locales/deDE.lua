@@ -628,7 +628,6 @@ L.TALENT_BAR_CHANGE = "Skillung ändern"
 L.HELP_TALENTS = "/gm talents - wohin der nächste Talentpunkt geht"
 
 L.TRAVEL_TITLE = "Auf nach %s"
-L.TRAVEL_FIRST_STEP = "Dort angekommen: %s"
 L.TRAVEL_OTHER_CONTINENT = "%s liegt auf dem Kontinent %s. Nimm Schiff, Zeppelin oder Portal; dort macht der Pfeil weiter."
 L.ROUTE_WALK_TO_FLIGHT = "Geh zum Flugmeister in %s"
 L.ROUTE_FLY = "Flieg nach %s"
