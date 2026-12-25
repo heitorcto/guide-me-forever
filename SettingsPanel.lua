@@ -1,7 +1,7 @@
 -- guide.me: settings panel, with tabs on the left. Each option sits in the tab of the thing in the
 -- game it changes (14/11/2026: a guild member found "sell the grey items" under Quests).
 --   Guides           pick a guide (the route in order, like a table of contents); your
---                    professions and your pace are kinds of it too
+--                    professions are a kind of it too
 --   Window           how the guide window looks
 --   Arrow and maps   ("navigation") the arrow (and the size of each of its parts) and the maps
 --   Travel           paths, shortcuts and flights
@@ -53,7 +53,6 @@ local VIEW_BOTTOM = 4
 local VIEW_WIDTH = WIDTH - SIDEBAR - 1
 local PAGE_INSET = PAD - 1 -- the page inside the view: same place as before
 local SCROLL_STEP = 40 -- per turn of the mouse wheel
-local SCROLL_LATCH = 0.4 -- seconds a wheel scroll keeps going to the page (see PageWheel)
 local BAR_WIDTH = 4
 local BAR_MIN = 28
 
@@ -207,7 +206,6 @@ local function SectionTitle(page, after, text)
   rule:SetHeight(1)
   rule:SetPoint("TOPLEFT", label, "BOTTOMLEFT", 0, -6)
   rule:SetPoint("TOPRIGHT", label, "BOTTOMRIGHT", 0, -6)
-  label.FitRule = function() end
   return label
 end
 
@@ -571,8 +569,7 @@ local function SizeSlider(page, after, key, labelText, range)
   return row
 end
 
--- A small link at the right end of a section title ("Reset"); the title's hairline stops short
--- of it.
+-- A small link at the right end of a section title ("Reset").
 local function SectionLink(sectionTitle, labelText, onClick)
   local button = CreateFrame("Button", nil, sectionTitle:GetParent())
   button:SetSize(200, 18)
@@ -582,10 +579,8 @@ local function SectionLink(sectionTitle, labelText, onClick)
   text:SetJustifyV("MIDDLE")
   text:SetPoint("RIGHT", 0, 0)
   text:SetText(labelText)
-  local card = ns.LinkStyle(button, text)
+  ns.LinkStyle(button, text)
   button:SetScript("OnClick", onClick)
-  sectionTitle.ruleEnd = card
-  if sectionTitle.FitRule then sectionTitle.FitRule() end
   return button
 end
 
@@ -711,16 +706,10 @@ local function MeasureView(view)
   SetScroll(view, view.offset or 0)
 end
 
--- The mouse wheel over a page. `passing`: the wheel turned over something that takes it itself
--- (the size bars); the page keeps it only if it was being scrolled a moment ago, so scrolling
--- down past a bar doesn't change the arrow's size. Returns true when the page took it.
-PageWheel = function(delta, passing)
+-- The mouse wheel over a page (over a size bar too: it scrolls the page, not the arrow's size).
+PageWheel = function(delta)
   local view = ShownView()
-  if not view or (view.range or 0) <= 0 then return false end
-  if passing and Api.GetTime() - (view.wheelAt or 0) > SCROLL_LATCH then return false end
-  view.wheelAt = Api.GetTime()
-  SetScroll(view, (view.offset or 0) - delta * SCROLL_STEP)
-  return true
+  if view and (view.range or 0) > 0 then SetScroll(view, (view.offset or 0) - delta * SCROLL_STEP) end
 end
 
 thumb:SetScript("OnEnter", function(self) self.color:SetColor(unpack(THUMB_HOVER)) end)
@@ -880,9 +869,7 @@ for i, entry in ipairs(TAB_ORDER) do
   NewPage(entry.key, entry.key == "guides") -- the guide list scrolls by itself
 end
 
--- The grip in the bottom-right corner, six dots like the guide window's: drag it sideways for a
--- wider panel (the Professions of the Guides tab fit more columns side by side). The left side
--- stays put; the width is kept in ui.settings.width. Hidden while "lock frames" is on.
+-- The panel's width: one size since 05/12/2026 (the pages still follow another one).
 local MAX_PANEL_WIDTH = 1060 -- (times BASE_SCALE on the screen)
 local panelWidth = WIDTH
 local OnPanelResized -- (set below the Guides tab)
@@ -893,54 +880,7 @@ local function ApplyPanelWidth(w)
   panel:SetWidth(w)
   return true
 end
-local panelGrip = CreateFrame("Button", nil, panel)
-panelGrip:SetSize(14, 14)
-panelGrip:SetPoint("BOTTOMRIGHT", 0, 0)
-panelGrip:SetFrameLevel(panel:GetFrameLevel() + 30)
-panelGrip.dots = {}
-for column = 0, 2 do
-  for row = 0, 2 - column do
-    local dot = panelGrip:CreateTexture(nil, "OVERLAY")
-    dot:SetSize(2, 2)
-    dot:SetPoint("BOTTOMRIGHT", -3 - 4 * column, 3 + 4 * row)
-    panelGrip.dots[#panelGrip.dots + 1] = dot
-  end
-end
-local function PanelGripColor(color, alpha)
-  for _, dot in ipairs(panelGrip.dots) do dot:SetColorTexture(color[1], color[2], color[3], alpha) end
-end
-PanelGripColor(C.dim, 0.45)
-local function StopPanelSizing()
-  if not panelGrip.sizing then return end
-  panelGrip.sizing = false
-  panelGrip:SetScript("OnUpdate", nil)
-  ns.UISettings("settings").width = panelWidth
-  ns.SavePosition(panel, "settings")
-  if not panelGrip:IsMouseOver() then PanelGripColor(C.dim, 0.45) end
-end
-panelGrip:SetScript("OnEnter", function() PanelGripColor(C.text, 0.9) end)
-panelGrip:SetScript("OnLeave", function(self)
-  if not self.sizing then PanelGripColor(C.dim, 0.45) end
-end)
-panelGrip:SetScript("OnMouseDown", function(self, button)
-  if button ~= "LeftButton" or ns.GetSetting("lockFrames") then return end
-  -- the top-left corner stays where it is
-  local left, top = panel:GetLeft(), panel:GetTop()
-  if left and top then
-    panel:ClearAllPoints()
-    panel:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", left, top)
-  end
-  local scale = panel:GetEffectiveScale()
-  local startX, startWidth = Api.GetCursorPosition() / scale, panelWidth
-  self.sizing = true
-  self:SetScript("OnUpdate", function()
-    if ApplyPanelWidth(startWidth + Api.GetCursorPosition() / scale - startX) and OnPanelResized then OnPanelResized() end
-  end)
-end)
-panelGrip:SetScript("OnMouseUp", StopPanelSizing)
-panelGrip:SetScript("OnHide", StopPanelSizing)
-
--- For the tests: the panel at a width (as the grip would leave it).
+-- For the tests: the panel at a width.
 function ns.SetSettingsWidth(w)
   if ApplyPanelWidth(w) and OnPanelResized then OnPanelResized() end
 end
@@ -954,14 +894,14 @@ local guidesTop = PageTitle(guidesPage, L.GUIDES_TITLE, L.GUIDES_SUBTITLE)
 -- pick another or it ends; ns.SelectGuide)
 local autoSwitch = guidesTop
 
--- Kind filter: Leveling / Dungeons / Class / Professions / Your pace, as words with a silver line
+-- Kind filter: Leveling / Dungeons / Class / Professions, as words with a silver line
 -- under the chosen one, sitting on a hairline across the page (like tabs); white under the mouse.
 local KINDS = {
   { key = "zone", label = L.KIND_ZONES },
   { key = "dungeon", label = L.KIND_DUNGEONS },
   { key = "class", label = L.KIND_CLASS },
   { key = "profession", label = L.KIND_PROFESSIONS },
-  -- (18/11/2026: the special guides, Guides/Extras.lua, and "Onde fica", Where.lua)
+  -- (18/11/2026: the special guides, Guides/Extras.lua)
   { key = "extra", label = L.KIND_EXTRAS },
   -- (03/12/2026: one guide per faction, Guides/Reputations.lua)
   { key = "reputation", label = L.KIND_REPUTATION },
@@ -1012,7 +952,7 @@ end
 local listArea = CreateFrame("Frame", nil, guidesPage)
 listArea:SetPoint("TOPLEFT", chipRow, "BOTTOMLEFT", 0, -10)
 listArea:SetPoint("BOTTOMRIGHT", guidesPage, "BOTTOMRIGHT", 0, 0)
--- (the filter's hairline, as wide as the list: it follows the panel when the grip widens it)
+-- (the filter's hairline, as wide as the list)
 local chipBase = guidesPage:CreateTexture(nil, "BORDER")
 chipBase:SetColorTexture(unpack(DIVIDER))
 chipBase:SetHeight(1)
@@ -1143,25 +1083,11 @@ local function Row(i)
   row.note:SetPoint("RIGHT", -ROW_RIGHT, 0)
   row:SetScript("OnEnter", function(self)
     if not self.selected then self.background:SetColor(unpack(ROW_HOVER)) end
-    -- ("Onde fica": what the click does)
-    if self.where then
-      GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-      GameTooltip:SetText(self.where.label, 1, 1, 1)
-      GameTooltip:AddLine(self.selected and L.WHERE_TOOLTIP_STOP or L.WHERE_TOOLTIP, C.dim[1], C.dim[2], C.dim[3], true)
-      GameTooltip:Show()
-    end
   end)
   row:SetScript("OnLeave", function(self)
     self.background:SetColor(unpack(self.selected and ROW_SELECTED or C.none))
-    GameTooltip:Hide()
   end)
   row:SetScript("OnClick", function(self)
-    if self.where then
-      GameTooltip:Hide()
-      if self.selected then ns.StopWhereTrip() else ns.StartWhereTrip(self.where) end
-      for _, refresh in ipairs(refreshers) do refresh() end
-      return
-    end
     if not self.guideID then return end
     search.edit:ClearFocus() -- (the keys walk again)
     ns.ChooseGuide(self.guideID)
@@ -1239,7 +1165,7 @@ local function ItemName(guide)
 end
 
 -- Professions (a kind of the Guides tab): your professions side by side, as many columns as the
--- panel's width holds (the grip in its corner makes it wider), each with what its guide has you do
+-- panel's width holds, each with what its guide has you do
 -- now and the link that follows that guide (the window shows it instead of the leveling one:
 -- ProfGuide.lua); then the professions you could start (Professions.lua, ns.ProfessionGuide). The
 -- switches of the professions on top. It scrolls with the wheel.
@@ -1494,63 +1420,12 @@ profView:SetScript("OnUpdate", function(self, delta)
   PlaceProfFooter(self.count or 0)
 end)
 
--- Your pace (a kind of the Guides tab; a section of the Window tab until 14/11/2026): your
--- leveling, level by level (Leveling.lua), written again whenever it shows.
--- (in a block: the file's main chunk is near Lua's limit of 200 locals)
-local levelView, RefreshLeveling
-do
-  levelView = CreateFrame("Frame", nil, listArea)
-  levelView:SetAllPoints(listArea)
-  levelView:Hide()
-  local intro = Text(levelView, 11, C.dim)
-  intro:SetSpacing(3)
-  intro:SetPoint("TOPLEFT", 0, 0)
-  intro:SetWidth(CONTENT_WIDTH)
-  intro:SetText(L.LEVELING_INTRO)
-  local report = Text(levelView, 12, C.text)
-  report:SetSpacing(6)
-  report:SetPoint("TOPLEFT", intro, "BOTTOMLEFT", 0, -14)
-  report:SetWidth(CONTENT_WIDTH)
-
-  local function Duration(seconds)
-    local minutes = math.max(1, math.floor(seconds / 60 + 0.5))
-    if minutes < 60 then return L.UI_MINUTES:format(minutes) end
-    return L.UI_HOURS:format(math.floor(minutes / 60), minutes % 60)
-  end
-
-  RefreshLeveling = function()
-    local width = listArea:GetWidth()
-    if not width or width < 100 then width = CONTENT_WIDTH end
-    intro:SetWidth(width)
-    report:SetWidth(width)
-    local levels = ns.LevelingReport and ns.LevelingReport() or {}
-    if #levels == 0 then
-      report:SetText(L.LEVELING_EMPTY)
-      return
-    end
-    local lines = {}
-    for _, row in ipairs(levels) do
-      local total = row.questXp + row.otherXp
-      local share = total > 0 and math.floor(row.questXp / total * 100 + 0.5) or 0
-      local line = L.LEVELING_LINE:format(row.level, Duration(row.seconds), share)
-      if row.deaths == 1 then
-        line = line .. L.LEVELING_DEATH
-      elseif row.deaths > 1 then
-        line = line .. L.LEVELING_DEATHS:format(row.deaths)
-      end
-      if row.now then line = line .. L.LEVELING_NOW end
-      lines[#lines + 1] = line
-    end
-    report:SetText(table.concat(lines, "\n"))
-  end
-end
-
 -- The kinds of guide, one row each (cardKind nil): its mark, its name and what it holds, and on
 -- the right how many guides it has, or that the guide you follow is one of them.
 do
   local CAT_ROW, CAT_GAP = 38, 4
   local ICONS = { zone = "levelup", dungeon = "dungeon", class = "shield", profession = "anvil", extra = "star",
-    reputation = "banner", where = "pin", progress = "check", loremaster = "list" }
+    reputation = "banner", loremaster = "list" }
   local view = CreateFrame("Frame", nil, listArea)
   view:SetAllPoints(listArea)
   view:Hide()
@@ -1638,7 +1513,6 @@ RefreshGuides = function()
     search.box:Hide()
     search.edit:ClearFocus()
     search.none:Hide()
-    levelView:Hide()
     profView:Hide()
     for _, row in ipairs(rows) do row:Hide() end
     itemCount, visibleRows = 0, 0
@@ -1655,15 +1529,6 @@ RefreshGuides = function()
   search.rows:SetPoint("TOPLEFT", listArea, "TOPLEFT", 0, -top)
   search.rows:SetPoint("BOTTOMRIGHT", listArea, "BOTTOMRIGHT", 0, 0)
   search.none:Hide()
-  levelView:SetShown(cardKind == "progress")
-  if cardKind == "progress" then
-    for _, row in ipairs(rows) do row:Hide() end
-    profView:Hide()
-    itemCount, visibleRows = 0, 0 -- (nothing for the bar to scroll)
-    RefreshLeveling()
-    UpdateGuidesBar()
-    return
-  end
   if cardKind == "profession" then
     for _, row in ipairs(rows) do row:Hide() end
     profView:Show()
@@ -1674,49 +1539,6 @@ RefreshGuides = function()
   profView:Hide()
   local listWidth = listArea:GetWidth()
   if not listWidth or listWidth < 100 then listWidth = CONTENT_WIDTH end
-
-  -- "Onde fica" (Where.lua): a row for each service, with where the nearest one is (in a straight
-  -- line) and how far; a click takes the arrow there, by the fastest way, and again stops it.
-  if cardKind == "where" then
-    local items = ns.WhereRows and ns.WhereRows() or {}
-    local tripKind, tripSkill = ns.WhereTripKind()
-    itemCount = #items
-    local listHeight = listArea:GetHeight()
-    if not listHeight or listHeight < 50 then listHeight = LIST_HEIGHT_GUESS end
-    visibleRows = math.floor(listHeight / ITEM_ROW)
-    scroll = math.max(0, math.min(scroll or 0, itemCount - visibleRows))
-    for i = 1, math.max(visibleRows, #rows) do
-      local item = i <= visibleRows and items[scroll + i]
-      if item then
-        local row = Row(i)
-        row:SetWidth(listWidth)
-        row.text:SetWidth(listWidth * 0.45)
-        row.guideID, row.where = nil, item
-        row.selected = tripKind == item.kind and (item.kind ~= "profession" or tripSkill == item.skill)
-        row:ClearAllPoints()
-        row:SetPoint("TOPLEFT", 0, -(i - 1) * ITEM_ROW)
-        row.background:SetColor(unpack(row.selected and ROW_SELECTED or C.none))
-        row.bar:SetShown(row.selected)
-        row.text:SetText(item.label)
-        row.text:SetTextColor(unpack(C.text))
-        row.icon:SetTexture(ns.MEDIA .. "pin")
-        row.icon:SetVertexColor(unpack(row.selected and C.accent or C.muted))
-        if row.selected then
-          row.note:SetText(L.WHERE_GOING)
-        else
-          local point, yards = ns.WhereNearest(item)
-          local distance = point and ns.FormatDistance(yards)
-          row.note:SetText(not point and L.WHERE_FAR or distance and L.WHERE_NEAREST:format(ns.WherePlace(point), distance)
-            or ns.WherePlace(point))
-        end
-        row:Show()
-      elseif rows[i] then
-        rows[i]:Hide()
-      end
-    end
-    UpdateGuidesBar()
-    return
-  end
 
   local items = Items(cardKind)
   itemCount = #items
@@ -1747,7 +1569,7 @@ RefreshGuides = function()
       row.text:SetWidth(listWidth - LABEL_X - 120)
       local done, total, all = ns.GetGuideProgress(guide)
       local finished = total > 0 and done >= total
-      row.guideID, row.where = guide.id, nil
+      row.guideID = guide.id
       row.selected = guide == followed
       row:ClearAllPoints()
       row:SetPoint("TOPLEFT", 0, -(i - 1) * ITEM_ROW)
@@ -1775,14 +1597,14 @@ RefreshGuides = function()
   end
   UpdateGuidesBar()
 end
-refreshers[#refreshers + 1] = RefreshGuides
+refreshers[#refreshers + 1] = function() if currentTab == "guides" then RefreshGuides() end end
 
 UpdateGuidesBar = function()
   if currentTab == "guides" then UpdateBar() end
 end
 
 local function ListWheel(delta)
-  if cardKind == "progress" or cardKind == nil then return end
+  if cardKind == nil then return end
   if cardKind == "profession" then
     ScrollProfessions(profView.offset - delta * SCROLL_STEP)
     return
@@ -2257,7 +2079,7 @@ do
     end
     Below(footer, page, lastRow, 14)
   end
-  refreshers[#refreshers + 1] = RefreshBuilds
+  refreshers[#refreshers + 1] = function() if currentTab == "talents" then RefreshBuilds() end end
   ns.OnTalentsRefreshed = function()
     if panel:IsShown() and currentTab == "talents" then RefreshBuilds() end
   end
@@ -2369,9 +2191,7 @@ function ns.OpenSettings(tab, kind)
   if tab == "navigation" then tab = "window" end -- (one tab since 05/12/2026)
   if tab == "travel" then tab = "quests" end -- (its one switch is in Quests since 05/12/2026)
   if not tabs[tab] then tab = "guides" end
-  -- (one size since 05/12/2026: the pages fill it; a width saved by the old grip is left out)
-  ApplyPanelWidth(WIDTH)
-  panelGrip:Hide()
+  ApplyPanelWidth(WIDTH) -- (one size since 05/12/2026: the pages fill it)
   scroll = nil -- start at the guide you follow
   for _, view in pairs(views) do SetScroll(view, 0) end -- and every page at its top
   panel:Show()
