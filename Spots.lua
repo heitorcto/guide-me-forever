@@ -53,6 +53,7 @@ local function Spotless()
     end
   end
   for questID, spot in pairs(ns.db and ns.db.learnedSpots or {}) do Apply(questID, spot) end
+  if first > 1 and ns.RefreshSoon then ns.RefreshSoon() end -- (their stops may have changed)
   return spotless
 end
 

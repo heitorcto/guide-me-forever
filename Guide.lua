@@ -4296,7 +4296,8 @@ local function RefreshNow()
           local ok, options = pcall(ns.LevelOptions, guide)
           if not ok then ns.NoteError("LevelOptions", options) end
           kept.list = ok and options or {}
-          kept.id, kept.version, kept.level, kept.at = guide.id, questsVersion, level, now
+          -- (none is asked again at the next update)
+          kept.id, kept.version, kept.level, kept.at = guide.id, questsVersion, level, #kept.list > 0 and now or -math.huge
         end
         if #kept.list > 0 then
           state.levelOptions, state.levelChoice = kept.list, true

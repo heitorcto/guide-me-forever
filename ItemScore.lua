@@ -432,8 +432,9 @@ end
 -- From the game's tooltip: true, false, or the level you need when that is all that's
 -- missing. nil when the game hasn't told (the item isn't loaded yet).
 local usableCache = {}
-local function UsableByGame(link, level)
-  local key = link .. "@" .. level
+-- untrained: an armor your class only learns at a later level; its type in red says nothing then.
+local function UsableByGame(link, level, untrained)
+  local key = link .. "@" .. level .. (untrained and "+" or "")
   if usableCache[key] ~= nil then return usableCache[key] end
   local lines = Api.GetItemTooltipLines(link)
   if not (lines and #lines > 1) then return nil end
@@ -455,7 +456,7 @@ local function UsableByGame(link, level)
       break
     end
     -- The armor or weapon type is on the right ("Head ... Plate"), in red if you lack it.
-    if line.right and line.right ~= "" and Red(line.rr, line.rg, line.rb) then
+    if not untrained and line.right and line.right ~= "" and Red(line.rr, line.rg, line.rb) then
       result = false
       break
     end
@@ -514,7 +515,7 @@ end
 
 ns.ItemUsableByClass = function(info, class, level) return UsableByClass(info, class, level) end
 -- (and what the game's tooltip says about it: true, false, or the level you need; nil unknown)
-ns.ItemUsableByGame = function(link, level) return UsableByGame(link, level) end
+ns.ItemUsableByGame = UsableByGame
 
 local function Usable(link, info, class, level)
   -- A quest item is not gear, whatever slot the game gives it.

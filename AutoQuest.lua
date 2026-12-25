@@ -40,11 +40,6 @@ local function SkippedByPlayer(questID)
   return questID and ns.charDB and ns.charDB.skippedQuests[questID]
 end
 
--- Quests the guide itself leaves out, for you or by your choice, aren't taken by themselves either
--- (Pearl Diving without its pearls, a step skipped from its menu). Not one it only thinks closed
--- (its chain, your level, not offered): the NPC offering it says otherwise.
-local LEFT_OUT = { skippedByYou = true, needItem = true, noSkill = true, group = true, rival = true, exclusive = true }
-
 -- The quests of the stop shown with this action ("accept" or "turnin"): { [questID] = true },
 -- and the same quests in the stop's order.
 -- The guide is brought up to date first: right after a turn-in it waits a moment before
@@ -65,8 +60,9 @@ local function StopQuests(action)
   if state.stop then first, last = state.stop.first, state.stop.last end
   for i = first, last do
     local step = guide.steps[i]
-    local leftOut = action == "accept" and state.status[i] == ns.SKIPPED and LEFT_OUT[state.reason[i]]
-    if step and step.quest and not leftOut and not SkippedByPlayer(step.quest) and not quests[step.quest] then
+    -- (a pickup you skipped from its line's menu isn't taken by itself either)
+    local skipped = action == "accept" and state.status[i] == ns.SKIPPED and state.reason[i] == "skippedByYou"
+    if step and step.quest and not skipped and not SkippedByPlayer(step.quest) and not quests[step.quest] then
       -- (a library book: the librarian offers its quest and takes it back at once, Guide.lua)
       if step.action == action or (action == "accept" and step.action == "turnin" and ns.BookQuest(guide, step)) then
         quests[step.quest] = true

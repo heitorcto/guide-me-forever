@@ -299,11 +299,11 @@ local function Consider(id, entry, item)
   -- guess: 5 under its item level)
   local required = info.requiredLevel and info.requiredLevel > 0 and info.requiredLevel or entry[1]
   if required > l.band.max or required < l.band.min then return false end
-  -- Your own class: what the game's tooltip says you can't use (another class's, a reputation). Not
-  -- for armor you only learn at a later level (plate at 40): its tooltip is red because of today's
+  -- Your own class: what the game's tooltip says you can't use (another class's, a reputation).
+  -- Armor you only learn at a later level (plate at 40) has its type in red because of today's
   -- level, and it went missing from the bands to come.
-  if l.own and ns.ItemUsableByClass(instant, l.class, Api.GetPlayerLevel() or 1)
-    and ns.ItemUsableByGame and ns.ItemUsableByGame(info.link, l.band.level) == false then return false end
+  if l.own and ns.ItemUsableByGame and ns.ItemUsableByGame(info.link, l.band.level,
+    not ns.ItemUsableByClass(instant, l.class, Api.GetPlayerLevel() or 1)) == false then return false end
   for _, source in ipairs(sources) do
     if source.kind == "quest" then source.guide = l.questGuides[source.quest] end
   end

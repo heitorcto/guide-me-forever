@@ -346,12 +346,11 @@ local function Need(ignoreWait)
   if not ns.GetSetting("vendorOnWay") then return nil end
   if not ignoreWait and ns.charDB and ns.charDB.vendorWait == Api.GetPlayerLevel() then return nil end
   local wear = Api.GetDurability()
-  local worn = wear and (wear.broken > 0 or wear.percent <= REPAIR_ROW)
-  -- (full bags before gear that is only on its way to need a repair)
-  if not worn and free and free <= BAG_LOW then return { kind = "bags", free = free, urgent = true } end
-  if worn or wear and wear.percent <= REPAIR_ON_WAY then
-    return { kind = "repair", percent = math.floor(wear.percent + 0.5), broken = wear.broken, urgent = worn }
+  if wear and (wear.broken > 0 or wear.percent <= REPAIR_ON_WAY) then
+    return { kind = "repair", percent = math.floor(wear.percent + 0.5), broken = wear.broken,
+      urgent = wear.broken > 0 or wear.percent <= REPAIR_ROW }
   end
+  if free and free <= BAG_LOW then return { kind = "bags", free = free, urgent = true } end
   return nil
 end
 
