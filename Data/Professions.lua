@@ -1803,6 +1803,7 @@ ptBR = [[return {
 ["Abigail Shiel"]="Sheila Abigail",
 ["Aedi Thriceforged"]="Aedi Triforjado",
 ["Aendel Windspear"]="Aendel Lancéola",
+["Aisarra Nightmeadow"]="Aisarra Campinoite",
 ["Ajay Green"]="Hilton Pestana",
 ["Alchemist Pestlezugg"]="Alquimista Almofarrista",
 ["Aldia"]="Áldia",

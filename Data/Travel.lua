@@ -1556,6 +1556,7 @@ ptBR = [[return {
 ["Aedi Thriceforged"]="Aedi Triforjado",
 ["Aerie Peak"]="Ninho da Águia",
 ["Agustus Moulaine"]="Augusto Moulaine",
+["Aisarra Nightmeadow"]="Aisarra Campinoite",
 ["Akeri Duskblade"]="Akeri Gumúmbrio",
 ["Alamar Grimm"]="Alamar Carranca",
 ["Alanna Raveneye"]="Aline Corvolhar",

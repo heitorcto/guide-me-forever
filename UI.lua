@@ -456,13 +456,16 @@ local function LinkButton(parent, width, label, onClick)
   button.text = text
   ns.LinkStyle(button, text)
   button:SetScript("OnClick", onClick)
-  -- A label longer than the button ends in "..." (the underline follows the text).
+  -- A label longer than the button goes on in a second line, and the button grows with it (in a
+  -- narrow window "Skip the vendor for now (until the next level)" ran past the window's edge).
   function button:SetLabel(label)
+    local room = math.max(1, self:GetWidth() - ns.LINK_PAD)
+    text:SetWordWrap(true)
     text:SetWidth(0)
-    text:SetWordWrap(false)
     text:SetText(label)
     local full = text.GetUnboundedStringWidth and text:GetUnboundedStringWidth() or text:GetStringWidth() or 0
-    text:SetWidth(math.max(1, math.min(math.ceil(full) + 1, self:GetWidth() - ns.LINK_PAD)))
+    text:SetWidth(full > 0 and math.min(math.ceil(full) + 1, room) or room) -- (0: the font isn't loaded yet)
+    self:SetHeight(math.max(22, math.ceil(text:GetStringHeight() or 0) + 2 * LINK_PAD_Y))
   end
   return button
 end
@@ -1632,12 +1635,13 @@ local function Layout()
       line.rule:SetPoint("TOPRIGHT", body, "TOPRIGHT", -1, y)
       if (onTrip or onWay) and line.key == "trainer" and not tripBackShown then
         -- (in a profession guide the trip goes back to its step, not to the quests: ProfGuide.lua)
-        tripBack.text:SetText(onWay == "trainer" and L.UI_SKIP_TRAINER or onWay == "vendor" and L.UI_SKIP_VENDOR
+        tripBack:SetWidth(width - 2 * PAD)
+        tripBack:SetLabel(onWay == "trainer" and L.UI_SKIP_TRAINER or onWay == "vendor" and L.UI_SKIP_VENDOR
           or state.guide and state.guide.kind == "profession" and L.UI_TRIP_BACK_GUIDE or L.UI_TRIP_BACK)
         tripBack:ClearAllPoints()
         -- (the button's edge on the marks' line, PAD, like the rows: ns.LinkStyle)
         tripBack:SetPoint("TOPLEFT", body, "TOPLEFT", PAD, y - 6)
-        y = y - 6 - 22 - 2
+        y = y - 6 - tripBack:GetHeight() - 2
         tripBackShown = true
       end
     end
