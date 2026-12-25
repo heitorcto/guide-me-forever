@@ -10,7 +10,6 @@
 -- there too early.
 
 local _, ns = ...
-local L = ns.L
 local Api = ns.Api
 
 local function NotOffered()

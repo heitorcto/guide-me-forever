@@ -86,13 +86,14 @@ local CAPITAL_FLIGHT = {
 local function World(point)
   -- Docks are given in world yards (from the game's tables), not as a map spot.
   if point.north then return point.north, point.west, point.continent end
-  if point.worldNorth == nil then
-    local north, west, continent = Api.MapToWorld(point.mapID, point.x / 100, point.y / 100)
-    point.worldNorth, point.worldWest, point.worldContinent = north or false, west, continent
+  -- (only an answer is kept: a flight path you learned is a table of the saved data, and a "don't
+  -- know" kept in it lost that flight for good)
+  if not point.worldNorth then
+    point.worldNorth, point.worldWest, point.worldContinent = Api.MapToWorld(point.mapID, point.x / 100, point.y / 100)
   end
-  if not point.worldNorth then return nil end
   return point.worldNorth, point.worldWest, point.worldContinent
 end
+ns.PointWorld = World
 
 local function PlaceName(point)
   return point.name or ns.Localized(point.place) or ns.ZoneName(point.mapID)
@@ -126,6 +127,7 @@ local function ForFaction(point, faction)
   local wanted = faction == "Alliance" and "A" or "H"
   return point.faction == nil or point.faction == "AH" or point.faction == wanted
 end
+ns.ForFaction = ForFaction
 
 local function Distance(a, b)
   local dn, dw = a.north - b.north, a.west - b.west
@@ -348,7 +350,9 @@ end
 local picked, flyingSince
 Api.HookTakeTaxi(function(nodeName)
   local to = nodeName and MatchNode({ name = nodeName }, Api.GetPlayerFaction())
-  picked = (takeOffFrom and to and takeOffFrom ~= to) and { from = takeOffFrom, to = to, at = Api.GetTime() } or nil
+  picked = (takeOffFrom and to and takeOffFrom ~= to) and { from = takeOffFrom, to = to } or nil
+  -- (one kept from before is over: you may have logged out in the air and landed)
+  if ns.charDB then ns.charDB.flightNow = nil end
 end)
 
 -- How long the flight you are on still takes, in seconds (0 or less: landing any moment), and the
@@ -408,7 +412,7 @@ taxiWatch:SetScript("OnUpdate", function(_, delta)
     if picked and db then
       db.flightNow = { from = picked.from, to = picked.to, at = time() }
     elseif db and db.flightNow and time() - (db.flightNow.at or 0) < 1800 then
-      picked = { from = db.flightNow.from, to = db.flightNow.to, at = flyingSince }
+      picked = { from = db.flightNow.from, to = db.flightNow.to }
       flyingSince = flyingSince - (time() - db.flightNow.at)
     end
   elseif onTaxi and not now then

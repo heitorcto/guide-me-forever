@@ -39,24 +39,9 @@ local function Faction()
   return Api.GetPlayerFaction()
 end
 
--- Yours: your faction's or both, never in the other faction's home (its guards).
-local function ForYou(point, faction)
-  if point.mapID and ns.IsEnemyHome and ns.IsEnemyHome(point.mapID, faction) then return false end
-  local wanted = faction == "Alliance" and "A" or "H"
-  return point.faction == nil or point.faction == "AH" or point.faction == wanted
-end
-
--- A point's place in yards, kept (the data never moves).
-local worldOf = setmetatable({}, { __mode = "k" })
-local function World(point)
-  local w = worldOf[point]
-  if not w then
-    local north, west, continent = Api.MapToWorld(point.mapID, point.x / 100, point.y / 100)
-    w = { north, west, continent }
-    worldOf[point] = w
-  end
-  return w[1], w[2], w[3]
-end
+-- A point's place in yards, and whether it is yours: your faction's or both, never in the other
+-- faction's home (its guards) nor a flight master for druids only. (Travel.lua)
+local World, ForFaction = ns.PointWorld, ns.ForFaction
 
 -- The points of a row: { kind, skill } (skill for a profession's trainers).
 local function Points(row)
@@ -118,7 +103,7 @@ function ns.WhereNearest(row)
   local faction = Faction()
   local best, bestD
   for _, point in ipairs(Points(row)) do
-    if ForYou(point, faction) then
+    if ForFaction(point, faction) then
       local north, west, continent = World(point)
       if north and continent == pc then
         local d = math.sqrt((north - pn) ^ 2 + (west - pw) ^ 2)
@@ -137,7 +122,7 @@ local function Choose(row)
   local faction = Faction()
   local near, far = {}, {}
   for _, point in ipairs(Points(row)) do
-    if ForYou(point, faction) then
+    if ForFaction(point, faction) then
       local north, west, continent = World(point)
       if north and continent == pc then
         near[#near + 1] = { point = point, d = math.sqrt((north - pn) ^ 2 + (west - pw) ^ 2) }

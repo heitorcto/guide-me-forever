@@ -267,22 +267,12 @@ end
 
 -- What is done ---------------------------------------------------------------------------------
 
--- Whether you know a stretch's recipe: the game (a spell you know), the profession window the last
--- time it was open (CraftPlan.lua), or a trainer that showed it learned (charDB.knownRecipes[skill].trained).
-local function KnowsRecipe(skill, stage)
-  if stage.spell and Api.IsSpellKnown(stage.spell) then return true end
-  if ns.KnowsCraftRecipe and ns.KnowsCraftRecipe(skill, stage) then return true end
-  local known = ns.charDB and ns.charDB.knownRecipes and ns.charDB.knownRecipes[skill]
-  local name = ns.CraftRecipeName and ns.CraftRecipeName(stage)
-  return known and known.trained and name and known.trained[name] and true or false
-end
-
 -- Whether a recipe of the plan is still needed: not known, and your skill not past its stretch.
 local function RecipeNeeded(skill, index, rank)
   local plan = Plan(skill)
   local stage = plan and plan[index]
   if not stage or rank >= stage.to then return false end
-  return not KnowsRecipe(skill, stage)
+  return not ns.KnowsCraftRecipe(skill, stage) -- (CraftPlan.lua)
 end
 
 local function StepStatus(guide, step, p, level)
@@ -348,14 +338,7 @@ local function Here()
   return mapID, px, py, north, west, continent
 end
 
-local function WorldOf(point)
-  if point.worldNorth == nil then
-    local north, west, continent = Api.MapToWorld(point.mapID, point.x / 100, point.y / 100)
-    point.worldNorth, point.worldWest, point.worldContinent = north or false, west, continent
-  end
-  if not point.worldNorth then return nil end
-  return point.worldNorth, point.worldWest, point.worldContinent
-end
+local WorldOf = ns.PointWorld -- (Travel.lua)
 
 -- Of points ({ mapID, x, y }), the one to go to: of the CANDIDATES nearest in a straight line on
 -- your continent (every one when none is there), the nearest by travel time (Travel.lua). Kept for
@@ -542,14 +525,9 @@ local function NearAuction(point)
   local n, w, c = WorldOf(point)
   if not n then return true end
   local faction = Api.GetPlayerFaction()
-  local wanted = faction == "Horde" and "H" or "A"
   local services = ns.travelData and ns.travelData.services
   for _, a in ipairs(services and services.auctioneer or {}) do
-    if (a.faction == nil or a.faction == "AH" or a.faction == wanted)
-      and not (ns.IsEnemyHome and ns.IsEnemyHome(a.mapID, faction))
-      and DistanceOf(a, n, w, c) <= AUCTION_NEAR then
-      return true
-    end
+    if ns.ForFaction(a, faction) and DistanceOf(a, n, w, c) <= AUCTION_NEAR then return true end
   end
   return false
 end

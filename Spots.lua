@@ -6,10 +6,12 @@
 -- The notes also serve to fix the data later.
 
 local _, ns = ...
-local L, Api = ns.L, ns.Api
+local Api = ns.Api
 
 local spotless -- [questID] = { { guide, step }, ... }: objective steps with no place
 local watched -- [questID] = { [n] = true }: the objectives of those steps that are done somewhere
+local lookedAt = 0 -- how many of ns.guides are in them
+local Apply -- (below)
 
 -- An objective done in the world: not one bought or crafted (a vendor, the auction house, nothing
 -- in the world gives it), whose place is wherever you were when you got it.
@@ -24,9 +26,13 @@ local function InWorld(guide, questID, n)
 end
 
 local function Spotless()
-  if spotless then return spotless end
-  spotless, watched = {}, {}
-  for _, guide in ipairs(ns.guides) do
+  if spotless and lookedAt == #ns.guides then return spotless end
+  -- (the guides that came since: the loremaster ones load only when asked for, ns.LoadLater)
+  spotless, watched = spotless or {}, watched or {}
+  local first = lookedAt + 1
+  lookedAt = #ns.guides
+  for g = first, lookedAt do
+    local guide = ns.guides[g]
     for _, step in ipairs(guide.steps) do
       if step.action == "complete" and not step.x and not step.dungeon then
         spotless[step.quest] = spotless[step.quest] or {}
@@ -46,6 +52,8 @@ local function Spotless()
       end
     end
   end
+  for questID, spot in pairs(ns.db and ns.db.learnedSpots or {}) do Apply(questID, spot) end
+  if first > 1 and ns.RefreshSoon then ns.RefreshSoon() end -- (their stops may have changed)
   return spotless
 end
 
@@ -61,7 +69,7 @@ local function Unfit(mapID)
 end
 
 -- Gives the steps of questID the place learned for it.
-local function Apply(questID, spot)
+function Apply(questID, spot)
   local list = Spotless()[questID]
   if not (list and spot.map and spot.x and spot.y) or Unfit(spot.map) then return end
   for _, entry in ipairs(list) do
@@ -74,9 +82,7 @@ local function Apply(questID, spot)
     end
     step.x, step.y = Round1(x * 100), Round1(y * 100)
     if mapID ~= guide.mapID then step.map = mapID end
-    -- The stops are worked out again, with the new place.
-    rawset(guide, "stops", nil)
-    rawset(guide, "stopOf", nil)
+    ns.ForgetStops(guide) -- (worked out again, with the new place)
   end
   spotless[questID] = nil
   if watched then watched[questID] = nil end
@@ -180,7 +186,7 @@ frame:SetScript("OnEvent", function(_, event)
     return
   end
   if event == "PLAYER_LOGIN" then
-    for questID, spot in pairs(ns.db.learnedSpots or {}) do Apply(questID, spot) end
+    Spotless()
     return
   end
   if pending then return end

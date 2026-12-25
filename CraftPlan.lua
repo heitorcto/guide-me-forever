@@ -213,9 +213,7 @@ function ns.CraftShopping(skill, rank, upTo)
         local sure = ns.CraftsFor(stage, from, to, true) or n
         if sure > n then spare = true end
         crafts[#crafts + 1] = { stage = stage, crafts = n, sure = sure, from = from, to = to }
-        local stageMake = {}
-        Materials(stage, sure, materials, stageMake)
-        for _, e in ipairs(stageMake) do make[#make + 1] = e end
+        Materials(stage, sure, materials, make) -- (one list: what you have of a made item counts once)
       end
     end
   end
@@ -247,14 +245,16 @@ function ns.CraftSourceText(src)
   return L[SOURCE_TEXT[src] or "SRC_AH"]
 end
 
--- Whether you know a stretch's recipe: what the profession window showed the last time it was
--- open (Crafting.lua keeps it: the spells and the names), nil when it never was.
+-- Whether you know a stretch's recipe: the game (a spell you know), what the profession window
+-- showed the last time it was open (Crafting.lua keeps it: the spells and the names) or a trainer
+-- that showed it learned (.trained); nil when there is nothing to tell by.
 local function Known(skill, stage)
+  if stage.spell and Api.IsSpellKnown(stage.spell) then return true end
   local known = ns.charDB and ns.charDB.knownRecipes and ns.charDB.knownRecipes[skill]
   if not known then return nil end
   if known.spells and known.spells[stage.spell] then return true end
   local name = ns.CraftRecipeName(stage)
-  if known.names and name and known.names[name] then return true end
+  if name and (known.names and known.names[name] or known.trained and known.trained[name]) then return true end
   return false
 end
 ns.KnowsCraftRecipe = Known

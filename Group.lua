@@ -209,7 +209,8 @@ function ns.GroupLine(state)
     if m.guide then
       local same = state.guide and m.guide == state.guide.id
       local at = same and MyStop(state, m)
-      if same and (at or m.stop) == state.stopIndex then
+      -- (their own number only without their lines: with them, a stop you don't have isn't yours)
+      if same and (at or (not next(m.keys or {}) and m.stop)) == state.stopIndex then
         here[#here + 1] = name
       elseif same and at then
         -- (in your numbering)
@@ -250,6 +251,16 @@ end
 
 -- Events -----------------------------------------------------------------------------------
 
+local syncSoon = false -- (the quest log's event comes several times a second in a fight)
+local function SyncSoon()
+  if syncSoon or not Enabled() then return end
+  syncSoon = true
+  Api.After(SEND_EVERY, function()
+    syncSoon = false
+    ns.GroupSyncNow()
+  end)
+end
+
 local events = CreateFrame("Frame")
 events:RegisterEvent("PLAYER_LOGIN")
 events:RegisterEvent("GROUP_ROSTER_UPDATE")
@@ -267,7 +278,7 @@ events:SetScript("OnEvent", function(_, event, prefix, message, _, sender)
     ns.GroupSyncNow()
     ns.NotifyGuideUpdate()
   else
-    ns.GroupSyncNow()
+    SyncSoon()
   end
 end)
 

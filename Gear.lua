@@ -300,7 +300,10 @@ local function Consider(id, entry, item)
   local required = info.requiredLevel and info.requiredLevel > 0 and info.requiredLevel or entry[1]
   if required > l.band.max or required < l.band.min then return false end
   -- Your own class: what the game's tooltip says you can't use (another class's, a reputation).
-  if l.own and ns.ItemUsableByGame and ns.ItemUsableByGame(info.link, l.band.level) == false then return false end
+  -- Armor you only learn at a later level (plate at 40) has its type in red because of today's
+  -- level, and it went missing from the bands to come.
+  if l.own and ns.ItemUsableByGame and ns.ItemUsableByGame(info.link, l.band.level,
+    not ns.ItemUsableByClass(instant, l.class, Api.GetPlayerLevel() or 1)) == false then return false end
   for _, source in ipairs(sources) do
     if source.kind == "quest" then source.guide = l.questGuides[source.quest] end
   end
@@ -333,11 +336,12 @@ local function Sort(l)
       if a.rank ~= b.rank then return a.rank > b.rank end
       return a.id < b.id
     end)
-    -- the same item once (a ring found as a quest's and a vendor's)
-    local seen, kept = {}, {}
+    -- the same item once (a ring found as a quest's and a vendor's). KEEP of each kind: this runs
+    -- after every slice, and a one-hand weapon may only win once a later slice brings an off-hand.
+    local seen, kept, count = {}, {}, { [true] = 0, [false] = 0 }
     for _, pick in ipairs(list) do
-      if not seen[pick.id] and #kept < KEEP then
-        seen[pick.id] = true
+      if not seen[pick.id] and count[pick.twoHand] < KEEP then
+        seen[pick.id], count[pick.twoHand] = true, count[pick.twoHand] + 1
         kept[#kept + 1] = pick
       end
     end

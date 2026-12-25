@@ -8,7 +8,6 @@
 -- why not), to find out outside the game why a dialog was left alone.
 
 local _, ns = ...
-local L = ns.L
 local Api = ns.Api
 
 local RETRY_GUARD = 2 -- seconds before picking the same entry again (e.g. the log is full)
@@ -61,7 +60,9 @@ local function StopQuests(action)
   if state.stop then first, last = state.stop.first, state.stop.last end
   for i = first, last do
     local step = guide.steps[i]
-    if step and step.quest and not SkippedByPlayer(step.quest) and not quests[step.quest] then
+    -- (a pickup you skipped from its line's menu isn't taken by itself either)
+    local skipped = action == "accept" and state.status[i] == ns.SKIPPED and state.reason[i] == "skippedByYou"
+    if step and step.quest and not skipped and not SkippedByPlayer(step.quest) and not quests[step.quest] then
       -- (a library book: the librarian offers its quest and takes it back at once, Guide.lua)
       if step.action == action or (action == "accept" and step.action == "turnin" and ns.BookQuest(guide, step)) then
         quests[step.quest] = true

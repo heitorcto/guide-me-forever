@@ -19,7 +19,7 @@
 --     stairs are learned as you walk them (GuideMeDB.passages.stairs).
 
 local _, ns = ...
-local L, Api = ns.L, ns.Api
+local Api = ns.Api
 
 local TICK = 0.5
 local WALK_STEP = 40 -- yards between two looks: more than that is a flight, a hearth, a portal
@@ -101,13 +101,18 @@ local function Yards(a, b)
   return math.sqrt((an - bn) ^ 2 + (aw - bw) ^ 2)
 end
 
--- The capital a map belongs to (the city map, or a map inside it), or nil.
+-- The capital a map belongs to (the city map, or a map inside it), or nil. Kept once worked out:
+-- the maps never change, and the travel planner asks for every stop of every way.
+local capitalOf = {}
 function ns.CapitalOf(mapID)
   if not mapID then return nil end
-  for capital in pairs(CAPITALS) do
-    if ns.IsMapInside(mapID, capital) then return capital end
+  if capitalOf[mapID] == nil then
+    capitalOf[mapID] = false
+    for capital in pairs(CAPITALS) do
+      if ns.IsMapInside(mapID, capital) then capitalOf[mapID] = capital end
+    end
   end
-  return nil
+  return capitalOf[mapID] or nil
 end
 
 -- The gates of a capital: the ones learned walking through them, else the built-in ones.
@@ -338,6 +343,9 @@ end
 function ns.CheckPassage()
   local here, state = last, ns.current
   if not (here and state and state.step) or state.travel or state.routeHint or state.inInstance then return end
+  -- (on a gathering route's line the guide gives no passage: one worked out here never matched it,
+  -- and the guide was made again twice a second)
+  if state.trainer and state.trainer.onRoute then return end
   if here.z == nil then here.z = Api.GetPlayerHeight() or (ns.TrackedHeight and ns.TrackedHeight()) end
   local floors = here.z or (state.passage and state.passage.floor)
     or (ns.FloorWatch and ns.FloorWatch(here.mapID, here.x, here.y))

@@ -397,7 +397,6 @@ local function Update()
     targetButton.key:SetText(Api.GetButtonKey("GuideMeTargetButton") or "")
     if PlaceBesideWindow(targetButton, row) then
       targetButton:Show()
-      row = row + 1
     else
       targetButton:Hide()
     end

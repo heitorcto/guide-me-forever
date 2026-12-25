@@ -1113,8 +1113,7 @@ local function Line(i)
       local state = ns.current
       if not (state and state.guide) then return end
       if button == "RightButton" then
-        local index = type(self.index) == "number" and self.index or (line.pick and line.pick.index)
-        if ns.OpenStepMenu and index then ns.OpenStepMenu(state.guide, index) end
+        if ns.OpenStepMenu and line.menu then ns.OpenStepMenu(state.guide, line.menu) end
         return
       end
       -- (not the end of a drag of the window)
@@ -1129,6 +1128,16 @@ local function Line(i)
   end
   return line
 end
+
+-- (lines made after the first theme was read keep their creation colours: Themes.lua only sees the
+-- colours given while the files load or after a first change of theme)
+ns.OnThemeChanged(function()
+  for _, line in ipairs(lines) do
+    line.rule:SetColorTexture(unpack(C.line))
+    line.hover:SetColorTexture(unpack(C.hover))
+    line.text:SetShadowColor(0, 0, 0, 0.8)
+  end
+end)
 
 -- The same colours with never more than one colour code open at a time (20/11/2026, the user's
 -- print in Arathi: "Cai de Mandingueiro Cascasseca" not red under a step with three objectives).
@@ -1189,6 +1198,7 @@ local function AddLine(mark, markColor, text, textColor, current, key)
   line.current = current
   line.hasMark = mark ~= nil
   line.pick, line.picked = nil, nil -- (a line to do you can click to follow: set by the caller)
+  line.menu = type(key) == "number" and key or nil -- (the step whose menu a right click opens)
   if mark then
     line.mark:SetTexture(MEDIA .. mark)
     line.mark:SetVertexColor(unpack(markColor))
@@ -1593,8 +1603,7 @@ local function Layout()
     line.edge:SetShown(band)
     line.flash:SetShown(shown)
     line.rule:SetShown(shown and i < linesUsed)
-    line.hit.index = shown and line.key or nil
-    line.hit:SetShown(shown and (type(line.key) == "number" or line.pick ~= nil))
+    line.hit:SetShown(shown and (line.menu or line.pick) ~= nil)
     if not shown or line.current then line.hover:Hide() end
     if shown then
       local height = math.max(MARK, line.text:GetStringHeight())
@@ -2570,6 +2579,7 @@ local function ShowStop(guide, state)
           local row = AddLine(ObjectiveMark(guide, first.quest, objective.index), C.accent,
             ObjectiveText(guide, first, objective, false), C.text, current and (not pickObj or objective.index == pickObj), key)
           row.pick, row.picked = { index = stop.first, obj = objective.index }, pickObj == objective.index or nil
+          row.menu = stop.first
           if not pickObj or objective.index == pickObj then current = false end
         end
       end
@@ -2724,44 +2734,26 @@ local function Render(state)
   if step and state.travel then
     -- The guide's next stop is in another zone: first take the player there.
     SetCounter(L.UI_COUNTER:format(ns.StopNumber(state, state.stopIndex or 0)), select(2, ns.StopNumber(state)))
-    local route = state.route
-    local stepShown = false -- ("Once there, ..." with the quest: its reward under it)
-    if route then
-      -- Flights, tram, boat or hearthstone: the current leg, then the rest and the time.
-      stopTitle:SetText(ns.TravelTitle(guide, step))
-      AddLine("chevron", C.accent, route.title, C.text, true)
-      detail:SetText("")
-      if route.detail then AddLine(nil, nil, route.detail, C.dim) end
-      TimedLaterLine(guide, state)
-    else
-      local zone = ns.ZoneName(ns.StepMap(guide, step))
-      stopTitle:SetText(ns.TravelTitle(guide, step))
-      AddLine("chevron", C.accent, ns.TravelTitle(guide, step), C.text, true)
-      if step.action == "level" then
-        -- (said below)
-      elseif state.sameContinent then
-        AddLine(StepMark(guide, step), ACTION_COLOR[step.action],
-          L.TRAVEL_FIRST_STEP:format(Sentence(step, QUEST_CODE .. ns.QuestTitle(guide, step.quest) .. "|r", guide)), C.dim)
-        stepShown = true
-      else
-        local _, continent = ns.ContinentOf(ns.StepMap(guide, step))
-        AddLine(nil, nil, L.TRAVEL_OTHER_CONTINENT:format(zone, continent or "?"), C.dim)
-      end
-    end
-    -- "Reach level N" over there (you chose to kill mobs, or only a little is left): say
-    -- what for, with the XP left.
+    stopTitle:SetText(ns.TravelTitle(guide, step))
+    detail:SetText("")
+    AddLine("chevron", C.accent, ns.TravelTitle(guide, step), C.text, true)
     if step.action == "level" then
+      -- "Reach level N" over there (you chose to kill mobs, or only a little is left): say
+      -- what for, with the XP left.
       stopTitle:SetText(L.LEVEL_TITLE:format(step.level))
       AddLine("levelup", C.accent, ns.LevelText(guide, step, DIM_CODE, true, MOB_CODE), C.dim)
+    else
+      local map = ns.StepMap(guide, step)
+      local _, continent = ns.ContinentOf(map)
+      AddLine(nil, nil, L.TRAVEL_OTHER_CONTINENT:format(ns.ZoneName(map), continent or "?"), C.dim)
     end
-    -- Until a flight master's map has been opened, the guide doesn't know your flights (or, on
-    -- this continent, flies you to one it only thinks you have).
-    if (ns.HasLearnedFlights and not ns.HasLearnedFlights()) or (route and route.maybeFlight) then
+    -- Until a flight master's map has been opened, the guide doesn't know your flights.
+    if ns.HasLearnedFlights and not ns.HasLearnedFlights() then
       AddLine(nil, nil, L.ROUTE_LEARN_FLIGHTS, C.dim)
     end
     -- A reward with no quest in sight (only the way there) says nothing (14/11/2026, the user's
     -- print: "Flying" and, under it, "Reward: nothing for your class").
-    if not stepShown then rewardText:SetText("") end
+    rewardText:SetText("")
   elseif step then
     SetCounter(L.UI_COUNTER:format(ns.StopNumber(state, state.stopIndex or 0)), select(2, ns.StopNumber(state)))
     ShowStop(guide, state)

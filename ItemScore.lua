@@ -247,7 +247,8 @@ local function ItemStats(link)
       if not stats[stat] or value > stats[stat] then stats[stat] = value end
     end
   end
-  statsCache[link] = stats
+  -- (none: maybe an item the game hasn't loaded yet, so it is read again next time)
+  if next(stats) then statsCache[link] = stats end
   return stats
 end
 ns.ItemStats = ItemStats
@@ -431,8 +432,9 @@ end
 -- From the game's tooltip: true, false, or the level you need when that is all that's
 -- missing. nil when the game hasn't told (the item isn't loaded yet).
 local usableCache = {}
-local function UsableByGame(link, level)
-  local key = link .. "@" .. level
+-- untrained: an armor your class only learns at a later level; its type in red says nothing then.
+local function UsableByGame(link, level, untrained)
+  local key = link .. "@" .. level .. (untrained and "+" or "")
   if usableCache[key] ~= nil then return usableCache[key] end
   local lines = Api.GetItemTooltipLines(link)
   if not (lines and #lines > 1) then return nil end
@@ -454,7 +456,7 @@ local function UsableByGame(link, level)
       break
     end
     -- The armor or weapon type is on the right ("Head ... Plate"), in red if you lack it.
-    if line.right and line.right ~= "" and Red(line.rr, line.rg, line.rb) then
+    if not untrained and line.right and line.right ~= "" and Red(line.rr, line.rg, line.rb) then
       result = false
       break
     end
@@ -513,7 +515,7 @@ end
 
 ns.ItemUsableByClass = function(info, class, level) return UsableByClass(info, class, level) end
 -- (and what the game's tooltip says about it: true, false, or the level you need; nil unknown)
-ns.ItemUsableByGame = function(link, level) return UsableByGame(link, level) end
+ns.ItemUsableByGame = UsableByGame
 
 local function Usable(link, info, class, level)
   -- A quest item is not gear, whatever slot the game gives it.
@@ -558,8 +560,9 @@ local function CachedScore(link, spec, kind)
   local key = link .. "|" .. spec.stage .. "|" .. kind
   local score = scoreCache[key]
   if not score then
-    score = Score(ItemStats(link), spec.weights, kind)
-    scoreCache[key] = score
+    local stats = ItemStats(link)
+    score = Score(stats, spec.weights, kind)
+    if next(stats) then scoreCache[key] = score end
   end
   return score
 end
@@ -693,16 +696,6 @@ function ns.ItemPercentText(verdict)
   return (verdict.percent < 0 and "-" or "+") .. value .. "%"
 end
 
--- Keeping it current ---------------------------------------------------------------------
-
--- Scores are kept per item link and spec; what you can use changes with level and skills.
-local function ClearCaches(all)
-  usableCache = {}
-  if all then
-    statsCache, scoreCache = {}, {}
-  end
-end
-
 -- The tooltip block -----------------------------------------------------------------------
 -- Apart from the rest by a blank line:
 --   guide.me                         Suplício, from your talents
@@ -724,7 +717,7 @@ local DPS_NAME = { melee = "STAT_DPS", offhand = "STAT_DPS", ranged = "STAT_RANG
 
 local function StatName(stat, kind)
   if stat == "dps" then return L[DPS_NAME[kind] or "STAT_DPS"] end
-  return L["STAT_" .. stat:upper()] or stat
+  return L["STAT_" .. stat:upper()]
 end
 
 -- "5", "12,5" or "1%".
@@ -761,7 +754,7 @@ local function Reason(link, verdict)
   for stat, value in pairs(ItemStats(link)) do
     local weight
     if stat == "dps" then weight = DpsWeight(weights, kind) else weight = weights[stat] or 0 end
-    if L["STAT_" .. stat:upper()] then
+    if stat ~= IGNORED then
       if weight > 0 then
         counting[#counting + 1] = { stat = stat, value = value, worth = value * weight }
       else
@@ -1192,9 +1185,9 @@ events:SetScript("OnEvent", function(_, event, itemID, success)
     bagInfo.hook = Api.HookBagUpdates(function() UpdateSoon("bags redrawn") end)
     return
   end
-  if event == "PLAYER_LEVEL_UP" or event == "SKILL_LINES_CHANGED" then ClearCaches(false) end
-  if event == "GET_ITEM_INFO_RECEIVED" then ClearCaches(false) end
-  UpdateSoon(event == "GET_ITEM_INFO_RECEIVED" and (event .. " " .. tostring(itemID)) or event)
+  -- Scores are kept per item link and spec; what you can use changes with level and skills.
+  if event == "PLAYER_LEVEL_UP" or event == "SKILL_LINES_CHANGED" or event == "GET_ITEM_INFO_RECEIVED" then usableCache = {} end
+  UpdateSoon(event)
 end)
 
 ns.OnSettingChanged(function(key)
