@@ -5572,6 +5572,7 @@ esMX = [[return {
 ["Azshir the Sleepless"]="Azshir el Insomne",
 ["Azure Templar"]="Templario azur",
 ["Bannok Grimaxe"]="Bannok Hacha Macabra",
+["Baron Bloodbane"]="Barón Malasangre",
 ["Baron Charr"]="Barón Charr",
 ["Baron Kazum"]="Barón Kazum",
 ["Baron Rivendare"]="Barón Osahendido",

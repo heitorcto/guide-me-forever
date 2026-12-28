@@ -4548,6 +4548,7 @@ esMX = [[return {
 ["Captured Servant of Azora"]="Sirviente de Azora capturado",
 ["Caretaker Alen"]="Custodio Alen",
 ["Chief Expeditionary Requisitioner Enkles"]="Jefe de requisas de expedición Enkles",
+["Coira Longrifle"]="Coira Riflelargo",
 ["Copper Vein"]="Filón de cobre",
 ["Coriella Calmbreeze"]="Coriella Brisacalma",
 ["Corporal Bluth"]="Cabo Bluth",

@@ -3825,6 +3825,7 @@ esMX = [[return {
 ["Bethaine Flinthammer"]="Bethaine Martílex",
 ["Bhaldaran Ravenshade"]="Bhaldaran Sombracuervo",
 ["Bilban Tosslespanner"]="Bilban Cálculo",
+["Bimble Sparkfingers"]="Bimble Chispadedos",
 ["Bitter Reaches"]="Costa Amarga",
 ["Blackrock Mountain"]="Montaña Roca Negra",
 ["Blacksmith Rand"]="Herrero Rand",
