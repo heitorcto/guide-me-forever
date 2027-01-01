@@ -43,8 +43,8 @@ ns.craftPlans = {
       { from = 75, to = 105, spell = 9068, item = 7282, n = 1, yellow = 100, gray = 130, ups = 1, learn = 70, how = "trainer", reagents = { 2318, 10, 4231, 1, 2321, 1 }, make = { { spell = 3816, item = 4231, n = 1, reagents = { 783, 1, 4289, 1 } } } }, -- Light Leather Pants, ~31
       { from = 105, to = 150, spell = 3768, item = 4251, n = 1, yellow = 130, gray = 155, ups = 1, learn = 105, how = "trainer", reagents = { 4233, 1, 2319, 4, 2321, 1 }, make = { { spell = 3817, item = 4233, n = 1, reagents = { 4232, 1, 4289, 1 } } } }, -- Hillman's Shoulders, ~64
       { from = 150, to = 165, spell = 9196, item = 7374, n = 1, yellow = 170, gray = 190, ups = 1, learn = 150, how = "trainer", reagents = { 4234, 10, 3824, 1, 2321, 2 } }, -- Dusky Leather Armor, ~15
-      { from = 165, to = 185, spell = 7156, item = 5966, n = 1, yellow = 185, gray = 205, ups = 1, learn = 165, how = "trainer", reagents = { 4234, 4, 4236, 1, 4291, 1 } }, -- Guardian Gloves, ~20
-      { from = 185, to = 210, spell = 10499, item = 8175, n = 1, yellow = 200, gray = 220, ups = 1, learn = 180, how = "trainer", reagents = { 4304, 7, 4291, 2 } }, -- Nightscape Tunic, ~29
+      { from = 165, to = 200, spell = 7156, item = 5966, n = 1, yellow = 185, gray = 205, ups = 1, learn = 165, how = "trainer", reagents = { 4234, 4, 4236, 1, 4291, 1 } }, -- Guardian Gloves, ~47
+      { from = 200, to = 210, spell = 10499, item = 8175, n = 1, yellow = 200, gray = 220, ups = 1, learn = 200, how = "trainer", reagents = { 4304, 7, 4291, 2 } }, -- Nightscape Tunic, ~14
       { from = 210, to = 235, spell = 10548, item = 8193, n = 1, yellow = 225, gray = 245, ups = 1, learn = 210, how = "trainer", reagents = { 4304, 14, 4291, 4 } }, -- Nightscape Pants, ~29
       { from = 235, to = 270, spell = 19049, item = 15083, n = 1, yellow = 255, gray = 275, ups = 1, learn = 235, how = 15725, reagents = { 8170, 8, 2325, 1, 14341, 1 } }, -- Wicked Leather Gauntlets, ~47
       { from = 270, to = 300, spell = 19088, item = 15080, n = 1, yellow = 290, gray = 310, ups = 1, learn = 270, how = 15762, reagents = { 8170, 8, 15408, 12, 15407, 1, 14341, 1 } }, -- Heavy Scorpid Helm, ~34
@@ -135,8 +135,8 @@ ns.craftPlans = {
       { from = 75, to = 105, spell = 9068, item = 7282, n = 1, yellow = 100, gray = 130, ups = 1, learn = 70, how = "trainer", reagents = { 2318, 10, 4231, 1, 2321, 1 }, make = { { spell = 3816, item = 4231, n = 1, reagents = { 783, 1, 4289, 1 } } } }, -- Light Leather Pants, ~31
       { from = 105, to = 150, spell = 3768, item = 4251, n = 1, yellow = 130, gray = 155, ups = 1, learn = 105, how = "trainer", reagents = { 4233, 1, 2319, 4, 2321, 1 }, make = { { spell = 3817, item = 4233, n = 1, reagents = { 4232, 1, 4289, 1 } } } }, -- Hillman's Shoulders, ~64
       { from = 150, to = 165, spell = 9196, item = 7374, n = 1, yellow = 170, gray = 190, ups = 1, learn = 150, how = "trainer", reagents = { 4234, 10, 3824, 1, 2321, 2 } }, -- Dusky Leather Armor, ~15
-      { from = 165, to = 185, spell = 7156, item = 5966, n = 1, yellow = 185, gray = 205, ups = 1, learn = 165, how = "trainer", reagents = { 4234, 4, 4236, 1, 4291, 1 } }, -- Guardian Gloves, ~20
-      { from = 185, to = 210, spell = 10499, item = 8175, n = 1, yellow = 200, gray = 220, ups = 1, learn = 180, how = "trainer", reagents = { 4304, 7, 4291, 2 } }, -- Nightscape Tunic, ~29
+      { from = 165, to = 200, spell = 7156, item = 5966, n = 1, yellow = 185, gray = 205, ups = 1, learn = 165, how = "trainer", reagents = { 4234, 4, 4236, 1, 4291, 1 } }, -- Guardian Gloves, ~47
+      { from = 200, to = 210, spell = 10499, item = 8175, n = 1, yellow = 200, gray = 220, ups = 1, learn = 200, how = "trainer", reagents = { 4304, 7, 4291, 2 } }, -- Nightscape Tunic, ~14
       { from = 210, to = 235, spell = 10548, item = 8193, n = 1, yellow = 225, gray = 245, ups = 1, learn = 210, how = "trainer", reagents = { 4304, 14, 4291, 4 } }, -- Nightscape Pants, ~29
       { from = 235, to = 270, spell = 19049, item = 15083, n = 1, yellow = 255, gray = 275, ups = 1, learn = 235, how = 15725, reagents = { 8170, 8, 2325, 1, 14341, 1 } }, -- Wicked Leather Gauntlets, ~47
       { from = 270, to = 300, spell = 19088, item = 15080, n = 1, yellow = 290, gray = 310, ups = 1, learn = 270, how = 15762, reagents = { 8170, 8, 15408, 12, 15407, 1, 14341, 1 } }, -- Heavy Scorpid Helm, ~34

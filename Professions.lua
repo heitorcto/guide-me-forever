@@ -406,14 +406,16 @@ function ns.TrainerCap(trainer)
 end
 
 -- The trainers of a profession of yours who teach up to `upTo` or more, nearest first (your
--- faction's, never in the other faction's home): { trainer, distance }.
-function ns.ProfessionTrainers(skill, upTo)
+-- faction's, never in the other faction's home): { trainer, distance }. Some only talk to you from a
+-- skill on (from): with `rank`, the skill you will have there, the others are left out.
+function ns.ProfessionTrainers(skill, upTo, rank)
   local faction = Api.GetPlayerFaction()
   local pn, pw, pc = PlayerYards()
   local list = {}
   for _, trainer in ipairs(data.professionTrainers or {}) do
     -- (lacks: the one rank this trainer does not teach)
-    if trainer.skill == skill and ns.TrainerCap(trainer) >= upTo and trainer.lacks ~= upTo and ForFaction(trainer, faction) then
+    if trainer.skill == skill and ns.TrainerCap(trainer) >= upTo and trainer.lacks ~= upTo
+      and not (trainer.from and rank and rank < trainer.from) and ForFaction(trainer, faction) then
       list[#list + 1] = { trainer = trainer, distance = DistanceTo(trainer, pn, pw, pc) }
     end
   end

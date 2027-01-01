@@ -391,11 +391,18 @@ local function TrainerUpTo(guide, step)
   return upTo
 end
 
+-- Nearest first: { trainer, distance }. By the skill you have when you get there: the step's, or
+-- yours if it is higher (an Artisan trainer only talks to you from 200).
+local function TrainersFor(guide, step)
+  if not ns.ProfessionTrainers then return {} end
+  local p = ns.ProfessionGuideRank(guide)
+  return ns.ProfessionTrainers(guide.skill, TrainerUpTo(guide, step), math.max(step.at or 0, p and p.rank or 0))
+end
+
 local function TrainerFor(guide, step)
   local skill = guide.skill
-  local upTo = TrainerUpTo(guide, step)
   local points = {}
-  for _, t in ipairs(ns.ProfessionTrainers and ns.ProfessionTrainers(skill, upTo) or {}) do points[#points + 1] = t.trainer end
+  for _, t in ipairs(TrainersFor(guide, step)) do points[#points + 1] = t.trainer end
   -- (no trainer teaches past Journeyman First Aid: the doctor of the Artisan quest teaches its
   -- Artisan recipes, Runecloth Bandage)
   local quest = #points == 0 and QUESTS[skill] and QUESTS[skill][guide.faction]
@@ -447,7 +454,7 @@ local function PlaceNear(guide, step, north, west, continent, yards)
     if d <= yards and (not bestDistance or d < bestDistance) then best, bestDistance = point, d end
   end
   if step.kind == "train" then
-    for _, t in ipairs(ns.ProfessionTrainers and ns.ProfessionTrainers(guide.skill, TrainerUpTo(guide, step)) or {}) do
+    for _, t in ipairs(TrainersFor(guide, step)) do
       Try(t.trainer)
     end
   elseif step.kind == "buy" or step.kind == "book" then
@@ -554,7 +561,7 @@ local function Batch(guide)
     if status[i] ~= DONE then
       if step.kind == "train" then
         if level >= (step.level or 0) then
-          local trainers = ns.ProfessionTrainers and ns.ProfessionTrainers(guide.skill, TrainerUpTo(guide, step)) or {}
+          local trainers = TrainersFor(guide, step)
           local nearest, nearestD
           local _, _, _, pn, pw, pc = Here()
           for _, t in ipairs(trainers) do
